@@ -119,6 +119,8 @@ class WuiSnapshotGuardTests(unittest.TestCase):
 
     class WuiLike(FakeProvider):
         resync_needs_snapshot = True
+        # The panel must also carry the interface/group list resync patches with.
+        server = {"id": 1, "group_ids": "[3, 4]"}
 
     def setUp(self):
         panel_resync._last_heal.clear()
@@ -135,3 +137,13 @@ class WuiSnapshotGuardTests(unittest.TestCase):
               "panel_target_config": '{"field": "group_ids", "value": [3], "panel_server_id": 1}'}
         self.assertTrue(asyncio.run(panel_resync.heal_config(FakeDb(), cc)))
         self.assertEqual(self.provider.calls, ["u"])
+
+    def test_skipped_when_panel_has_no_group_list(self):
+        # A W-UI panel without its own interface/group list must not be resynced:
+        # patching with an empty set would wipe the service's interfaces.
+        panel_resync._last_heal.clear()
+        self.provider.server = {"id": 1, "group_ids": "[]"}
+        cc = {"id": 23, "panel_server_id": 1, "username": "u",
+              "panel_target_config": '{"field": "group_ids", "value": [3], "panel_server_id": 1}'}
+        self.assertFalse(asyncio.run(panel_resync.heal_config(FakeDb(), cc)))
+        self.assertEqual(self.provider.calls, [])

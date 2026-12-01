@@ -1266,6 +1266,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                     already_referred = bool(already_referred and already_referred["referred_by"])
                     if not already_referred:
                         (await asyncio.to_thread(db.set_referred_by, message.from_user.id, referrer_id))
+                        (await asyncio.to_thread(db.set_owner_reseller_id, message.from_user.id, referrer_id))
                         try:
                             reward_info = (await asyncio.to_thread(
                                 db.apply_referral_invite_rewards, message.from_user.id, referrer_id
@@ -6397,7 +6398,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         add_volume: int, add_days: int, price: int, summary_label: str,
         state: FSMContext, edit_fn, send_fn, bot: Bot, user_limit: int = None,
         discount_code_id: int = None, discount_amount: int = 0,
-        carry_volume: int = None, carry_time: int = None,
+        carry_volume: int = None, carry_time: int = None, tier_discount_amount: int = 0,
     ) -> None:
         """ساخت سفارش تمدید + مسیر پرداخت مشترک، هم برای «تمدید کامل» (بر اساس
         قیمت پلن انتخابی) و هم برای «تمدید حجم/زمان» (بر اساس نرخ ثابت هر واحد).
@@ -6418,7 +6419,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         order_id = (await asyncio.to_thread(
             db.create_renewal_order, user_tg_id, target_kind, target_id, mode,
             add_volume, add_days, price, wallet_used, user_limit, discount_code_id, discount_amount,
-            carry_volume, carry_time,
+            carry_volume, carry_time, tier_discount_amount,
         ))
         order = (await asyncio.to_thread(db.get_order, order_id))
 
@@ -6782,6 +6783,14 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         else:
             users = 0
 
+        tier_amount = 0
+        if mode == "full":
+            tier_info = await _tier_info(user_tg_id, price, 1)
+            if tier_info["amount"] > 0:
+                tier_amount = tier_info["amount"]
+                price = tier_info["total_after"]
+                product_label = f"{product_label} (تخفیف سطح {tier_info['title']} {tier_info['percent']}٪)"
+
         # تخفیف تمدید کامل زودهنگام: اگر ادمین فعال کرده باشد و تا انقضای
         # واقعی این سرویس حداکثر N روز مانده باشد، به‌صورت خودکار و بدون
         # نیاز به کد تخفیف روی قیمت پلن انتخاب‌شده اعمال می‌شود.
@@ -6820,6 +6829,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                     "add_volume": add_volume, "add_days": add_days, "price": price,
                     "product_label": product_label, "product_id": product["id"], "user_limit": users or None,
                     "warning": renew_warning, "carry_volume": carry_volume, "carry_time": carry_time,
+                    "tier_discount_amount": tier_amount,
                 },
                 renew_full_discount_code_id=None, renew_full_discount_amount=0, renew_full_discount_label=None,
             )
@@ -6951,6 +6961,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             ctx["add_volume"], ctx["add_days"], ctx["price"], ctx["product_label"], state, edit_fn, send_fn, call.bot,
             user_limit=ctx["user_limit"], discount_code_id=discount_code_id, discount_amount=discount_amount,
             carry_volume=ctx.get("carry_volume"), carry_time=ctx.get("carry_time"),
+            tier_discount_amount=ctx.get("tier_discount_amount", 0),
         )
 
     @router.callback_query(F.data == "pay_card2card", RenewalFlow.waiting_receipt)
@@ -7230,8 +7241,11 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
     @router.message(F.text.func(lambda t: t in (db.get_setting("btn_referral"), tr(db.get_setting("btn_referral")))))
     async def referral_menu(message: Message, bot: Bot):
         settings = (await asyncio.to_thread(db.get_all_settings))
+        inline_stats = None
+        if await asyncio.to_thread(db.is_inline_reseller, message.from_user.id):
+            inline_stats = await asyncio.to_thread(db.get_inline_reseller_stats, message.from_user.id)
         _disabled_text = db.get_text('handlers_user.auto_623932c0', 'در حال حاضر سیستم زیرمجموعه\u200cگیری غیرفعال است.')
-        if settings.get("referral_button_enabled", "1") != "1":
+        if settings.get("referral_button_enabled", "1") != "1" and not inline_stats:
             if await asyncio.to_thread(db.is_admin, message.from_user.id):
                 _disabled_text += "\n\n🔧 (فقط برای ادمین) کلید اصلی «نمایش دکمه‌ی زیرمجموعه‌گیری برای کاربران» خاموش است. مسیر: تنظیمات ← زیرمجموعه‌گیری پیشرفته."
             await message.answer(_disabled_text)
@@ -7240,7 +7254,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         freeconfig_on = settings.get("referral_free_config_enabled", "0") == "1"
         invitebonus_on = settings.get("referral_invite_bonus_enabled", "0") == "1"
 
-        if not (commission_on or freeconfig_on or invitebonus_on):
+        if not (commission_on or freeconfig_on or invitebonus_on) and not inline_stats:
             if await asyncio.to_thread(db.is_admin, message.from_user.id):
                 _disabled_text += "\n\n🔧 (فقط برای ادمین) هیچ‌کدام از سه مدل پاداش (پورسانت خرید / کانفیگ رایگان / شارژ به‌ازای دعوت) روشن نیست."
             await message.answer(_disabled_text)
@@ -7251,7 +7265,12 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         stats = (await asyncio.to_thread(db.get_referral_stats, message.from_user.id))
 
         lines = ["🤝 سیستم زیرمجموعه‌گیری", "", f"لینک اختصاصی دعوت شما:\n{link}", ""]
-        if commission_on:
+        if inline_stats:
+            lines.append(
+                f"💳 روی هر خرید (نه فقط اولین خرید) کاربرانی که با این لینک وارد بات شوند، "
+                f"{inline_stats['percent']}٪ کارمزد به کیف پول شما اضافه می‌شود."
+            )
+        elif commission_on:
             percent = settings.get("referral_percent", "10")
             max_count = int(settings.get("referral_commission_max_count", "0") or 0)
             cap_text = f" (فقط برای {max_count} نفر اول از زیرمجموعه‌هایی که خرید می‌کنند)" if max_count > 0 else ""

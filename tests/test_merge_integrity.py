@@ -189,6 +189,9 @@ UPSTREAM_FEATURE_MODULES = (
     # --- upstream 10.1.0: portable full backup + server-migration assistant,
     # --- web-panel product assignment, chunked sub-page template upload ---
     "server_migration.py",
+    # --- delivery styles, wallet-topup commission, tutorial documents, bulk batches ---
+    "delivery_styles.py",
+    "db/bulk_ops.py",
 )
 
 # Upstream keeps re-uploading these with a module-level `from i18n import tr`
@@ -2354,3 +2357,92 @@ def test_telegram_accounts_cli_menu_is_wired():
     for needle in ('if cmd == "login":', 'if cmd == "login-scanner":',
                    'if cmd == "status-scanner":'):
         assert needle in userbot, f"userbot.py lost {needle}"
+
+
+def test_delivery_styles_bulk_batches_and_topup_commission_are_wired():
+    """The 10.2.0 batch: delivery styles, persistent bulk batches, tutorial
+    documents, wallet-topup commission and the renewal tier-discount fix."""
+    # Delivery styles run inside the real delivery path, not only in the menu.
+    delivery = (ROOT / "config_delivery.py").read_text(encoding="utf-8")
+    assert "import delivery_styles" in delivery
+    assert "delivery_styles.STYLE_SETTING_KEY" in delivery
+    assert "delivery_styles.render_style(" in delivery
+    assert "def sample_delivery_text(style: str) -> str:" in delivery
+    assert "def _service_identity(db, link: str, svc: dict) -> tuple:" in delivery
+    styles = (ROOT / "delivery_styles.py").read_text(encoding="utf-8")
+    assert 'STYLE_SETTING_KEY = "delivery_style"' in styles
+    assert '"status": _build_status,' in styles
+    # Editable from the extra-settings page, the bot menu and the admin router.
+    assert "import delivery_styles" in (ROOT / "extra_settings_schema.py").read_text(encoding="utf-8")
+    assert '_sel("delivery_style",' in (ROOT / "extra_settings_schema.py").read_text(encoding="utf-8")
+    keyboards = (ROOT / "keyboards.py").read_text(encoding="utf-8")
+    assert "def delivery_style_menu_kb(db) -> InlineKeyboardMarkup:" in keyboards
+    assert 'callback_data="adm_deliver_style_menu"' in keyboards
+    handlers_admin = (ROOT / "handlers_admin.py").read_text(encoding="utf-8")
+    assert '@router.callback_query(F.data == "adm_deliver_style_menu")' in handlers_admin
+    assert '@router.callback_query(F.data.startswith("adm_deliver_style:"))' in handlers_admin
+
+    # Bulk batches persist through the database mixin and reach the web panel.
+    assert "from .bulk_ops import BulkOpsMixin" in (ROOT / "db/__init__.py").read_text(encoding="utf-8")
+    assert "    BulkOpsMixin," in (ROOT / "db/__init__.py").read_text(encoding="utf-8")
+    base = (ROOT / "db/_base.py").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS bulk_batches" in base
+    assert "CREATE TABLE IF NOT EXISTS bulk_batch_items" in base
+    panel = (ROOT / "admin_panel/server.py").read_text(encoding="utf-8")
+    for needle in ("async def _bulk_run_job(", 'tdb.bulk_batch_get(batch_id)',
+                   '@app.get("/api/bulk/jobs")',
+                   '@app.post("/api/bulk/jobs/{job_id}/resume")'):
+        assert needle in panel, f"admin_panel/server.py lost {needle}"
+
+    # Tutorial steps can carry a document, including on databases created earlier.
+    tickets = (ROOT / "db/tickets.py").read_text(encoding="utf-8")
+    assert "document_file_id: str = None, document_name: str = None" in tickets
+    tutorial = (ROOT / "tutorial.py").read_text(encoding="utf-8")
+    assert 'if s["video_file_id"] or s["photo_file_id"] or s["document_file_id"]:' in tutorial
+    assert 'await bot.send_document(chat_id, s["document_file_id"], caption=caption)' in tutorial
+    assert '("tutorial_steps", "document_file_id", "TEXT")' in base
+    assert "photo_file_id, video_file_id, document_file_id, document_name," in handlers_admin
+
+    # Wallet-topup commission is paid through the real approval path.
+    system = (ROOT / "db/system.py").read_text(encoding="utf-8")
+    assert "def reward_referrer_on_topup(self, referred_user_tg_id: int, topup_amount: int):" in system
+    orders = (ROOT / "db/orders.py").read_text(encoding="utf-8")
+    assert 'self.reward_referrer_on_topup(topup["user_id"], int(topup["amount"] or 0))' in orders
+    assert "def get_topup_referral_reward(self, topup_id: int):" in orders
+    assert "db.get_topup_referral_reward, topup_id" in handlers_admin
+    assert 'adm_referral_topup_percent_edit' in keyboards
+    assert "class AdminReferralTopupPercent(StatesGroup):" in (ROOT / "states.py").read_text(encoding="utf-8")
+    assert '"referral_topup_percent": "0"' in (ROOT / "db/constants.py").read_text(encoding="utf-8")
+    assert '("wallet_topups", "referral_reward_amount", "INTEGER DEFAULT 0")' in base
+
+    # The reseller (tier) discount now also applies to full renewals, and a
+    # referrer who is an inline reseller is paid exactly once.
+    handlers_user = (ROOT / "handlers_user.py").read_text(encoding="utf-8")
+    assert '"tier_discount_amount": tier_amount,' in handlers_user
+    assert 'tier_discount_amount=ctx.get("tier_discount_amount", 0),' in handlers_user
+    assert "db.set_owner_reseller_id, message.from_user.id, referrer_id" in handlers_user
+    assert "tier_discount_amount: int = 0," in orders
+    assert "tier_discount_amount=tier_amount," in (ROOT / "miniapp/server.py").read_text(encoding="utf-8")
+    resellers = (ROOT / "db/resellers.py").read_text(encoding="utf-8")
+    assert 'def _backfill_renewal_tier_discount_v1(self, conn, fallback_days: int = 60):' in resellers
+    assert '"renewal_tier_discount_backfill_v1"' in resellers
+    assert "self._backfill_renewal_tier_discount_v1(conn)" in base
+    assert "def _inline_commission_owner(self, buyer_tg_id: int):" in resellers
+
+    # Deleting a panel must not leave its id behind in the PayG/accounting settings.
+    panels = (ROOT / "db/panels.py").read_text(encoding="utf-8")
+    assert "def _purge_panel_settings(self, server_id: int):" in panels
+    assert "self._purge_panel_settings(server_id)" in panels
+    assert "x > 0 and db.get_panel_server(x)" in (ROOT / "payg.py").read_text(encoding="utf-8")
+
+    # Small robustness fixes taken with the batch.
+    assert "def _is_stale_callback_error(exc) -> bool:" in (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "_is_stale_callback_error(event.exception)" in (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "def _create_unique_discount_code(self, prefix: str, user_tg_id: int, **kwargs) -> str:" in orders
+    wui = (ROOT / "panel_providers/wui_provider.py").read_text(encoding="utf-8")
+    assert "if status in (204, 404) or (status < 400 and not raw):" in wui
+
+    for name in ("test_bronze_commission.py", "test_bulk_batches.py",
+                 "test_delivery_styles.py", "test_panel_delete_tariff.py",
+                 "test_tutorial_documents.py"):
+        assert (ROOT / "tests" / name).is_file(), f"{name} was not moved into tests/"

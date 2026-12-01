@@ -2,6 +2,7 @@ from i18n import tr
 from notification_i18n import send_telegram
 # -*- coding: utf-8 -*-
 from .constants import *
+from .constants import _wallet_tag
 
 class ResellersMixin:
     def _seed_default_reseller_tiers(self, conn):
@@ -336,6 +337,55 @@ class ResellersMixin:
         with self._get_conn() as conn:
             return conn.execute("DELETE FROM reseller_tier_qty_discounts WHERE id=?", (discount_id,)).rowcount > 0
 
+
+    def _backfill_renewal_tier_discount_v1(self, conn, fallback_days: int = 60):
+        """یک‌بار: تخفیف سطح نمایندگی که روی تمدیدهای کامل قبلی اعمال نشده به کیف پول برمی‌گردد."""
+        key = "renewal_tier_discount_backfill_v1"
+        if conn.execute("SELECT 1 FROM settings WHERE key=? LIMIT 1", (key,)).fetchone():
+            return
+        orders = conn.execute(
+            "SELECT o.id, o.user_id, o.base_price, o.created_at, u.reseller_tier, u.reseller_discount_percent "
+            "FROM orders o JOIN users u ON u.telegram_id=o.user_id "
+            "WHERE o.is_renewal=1 AND o.renewal_mode='full' AND o.status='approved' "
+            "AND COALESCE(o.tier_discount_amount,0)=0 AND COALESCE(o.base_price,0)>0 "
+            "AND u.reseller_tier IS NOT NULL ORDER BY o.id"
+        ).fetchall()
+        tiers = {}
+        starts = {}
+        for o in orders:
+            code = o["reseller_tier"]
+            if code not in tiers:
+                t = conn.execute("SELECT * FROM reseller_tiers WHERE code=?", (code,)).fetchone()
+                bulk = conn.execute(
+                    "SELECT MAX(discount_percent) AS p FROM reseller_tier_qty_discounts WHERE tier_code=? AND min_qty<=1",
+                    (code,),
+                ).fetchone()["p"]
+                tiers[code] = (t, bulk or 0)
+            tier, bulk = tiers[code]
+            if not tier or not tier["is_enabled"] or tier["model"] != "discount":
+                continue
+            uid = o["user_id"]
+            if uid not in starts:
+                r = conn.execute(
+                    "SELECT MIN(updated_at) AS d FROM reseller_tier_requests WHERE user_id=? AND tier_code=? AND status='approved'",
+                    (uid, code),
+                ).fetchone()
+                starts[uid] = r["d"] if r and r["d"] else None
+            if starts[uid]:
+                if str(o["created_at"]) < str(starts[uid]):
+                    continue
+            elif conn.execute(
+                "SELECT date(?) < date('now', ?) AS old", (o["created_at"], f"-{int(fallback_days)} days")
+            ).fetchone()["old"]:
+                continue
+            percent = max(o["reseller_discount_percent"] or 0, tier["permanent_discount_percent"] or 0, bulk)
+            amount = int(o["base_price"]) * percent // 100
+            if amount <= 0:
+                continue
+            conn.execute("UPDATE orders SET tier_discount_amount=? WHERE id=?", (amount, o["id"]))
+            with _wallet_tag(conn, uid, "refund", f"tier discount refund order #{o['id']}"):
+                conn.execute("UPDATE users SET referral_credit = referral_credit + ? WHERE telegram_id=?", (amount, uid))
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (key,))
 
     def get_tier_price_info(self, user_tg_id: int, unit_price: int, quantity: int = 1) -> dict:
         total = unit_price * quantity
@@ -689,11 +739,7 @@ class ResellersMixin:
             return
         if self.get_setting("reseller_inline_commission_enabled", "1") != "1":
             return
-        with self._get_conn() as conn:
-            row = conn.execute(
-                "SELECT owner_reseller_id FROM users WHERE telegram_id=?", (buyer_tg_id,)
-            ).fetchone()
-            owner_id = row["owner_reseller_id"] if row else None
+        owner_id = self._inline_commission_owner(buyer_tg_id)
         if not owner_id:
             return
         # رفع باگ: قبلاً اینجا فقط owner_reseller_id مشتری چک می‌شد، نه اینکه خودِ
@@ -729,13 +775,35 @@ class ResellersMixin:
                 "VALUES (?, ?, ?, ?)",
                 (owner_id, buyer_tg_id, paid_amount, commission),
             )
+        return owner_id
+
+    def _inline_commission_owner(self, buyer_tg_id: int):
+        """نماینده‌ی صاحب مشتری: owner_reseller_id، وگرنه معرفِ مشتری اگر نماینده‌ی کمیسیونی فعال باشد."""
+        with self._get_conn() as conn:
+            row = conn.execute(
+                "SELECT owner_reseller_id, referred_by FROM users WHERE telegram_id=?", (buyer_tg_id,)
+            ).fetchone()
+            if not row:
+                return None
+            if row["owner_reseller_id"]:
+                return row["owner_reseller_id"]
+            referrer_id = row["referred_by"]
+            if not referrer_id or referrer_id == buyer_tg_id:
+                return None
+            ref = conn.execute(
+                "SELECT inline_reseller_enabled FROM users WHERE telegram_id=?", (referrer_id,)
+            ).fetchone()
+            if ref and ref["inline_reseller_enabled"]:
+                return referrer_id
+        return None
 
 
     def get_inline_reseller_stats(self, owner_tg_id: int) -> dict:
         default_percent = int(self.get_setting("reseller_inline_commission_percent", "10") or 0)
         with self._get_conn() as conn:
             customers = conn.execute(
-                "SELECT COUNT(*) c FROM users WHERE owner_reseller_id=?", (owner_tg_id,)
+                "SELECT COUNT(*) c FROM users WHERE owner_reseller_id=? "
+                "OR (owner_reseller_id IS NULL AND referred_by=?)", (owner_tg_id, owner_tg_id)
             ).fetchone()["c"]
             row = conn.execute(
                 "SELECT COUNT(*) cnt, COALESCE(SUM(commission_amount),0) total "

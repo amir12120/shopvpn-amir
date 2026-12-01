@@ -41,6 +41,7 @@ from .usage import UsageMixin
 from .multi_target import MultiTargetMixin
 from .panel_migration import PanelMigrationMixin
 from .custom_menu import CustomMenuMixin
+from .bulk_ops import BulkOpsMixin
 
 class Database(
     DatabaseBase,
@@ -65,6 +66,7 @@ class Database(
     MultiTargetMixin,
     PanelMigrationMixin,
     CustomMenuMixin,
+    BulkOpsMixin,
 ):
     pass
 

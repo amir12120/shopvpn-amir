@@ -183,6 +183,9 @@ jobs:
               "doctor_dns_ssh_setup", "panel_providers.doctordns_provider",
               # Upstream 9.9.0 batch: dedicated-sub profiles + PayG in the mini app.
               "payg", "port_forward", "miniapp.server",
+              # Upstream 10.2.0 batch: delivery styles, bulk-batch storage and the
+              # wallet-topup referral commission.
+              "delivery_styles", "db.bulk_ops",
               # New third-party dependencies from requirements.txt: prove the
               # lean install can actually import them on the target box.
               "telethon", "arabic_reshaper", "bidi", "asyncssh",

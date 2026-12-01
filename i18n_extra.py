@@ -3513,3 +3513,39 @@ EXTRA_PHRASES.update({
 EXTRA_DYNAMIC_PHRASES.extend([
     ('موجودی بانک کانفیگ کافی نیست (موجودی: {x}).', 'Config bank stock is not enough (in stock: {x}).'),
 ])
+
+# 4.46.0 sync: delivery styles, wallet-topup commission, tutorial documents,
+# persistent bulk batches and the panel-delete tariff message.
+EXTRA_PHRASES.update({
+    '🧾 کلاسیک (پیش\u200cفرض)': '🧾 Classic (default)',
+    '✅ کارت وضعیت سرویس': '✅ Service status card',
+    '⚡ فشرده': '⚡ Compact',
+    '📊 نوار مصرف': '📊 Usage bar',
+    '📋 کامل و دسته\u200cبندی\u200cشده': '📋 Detailed and grouped',
+    '🔗 فقط لینک اتصال': '🔗 Connect link only',
+    '🎨 سبک پیام تحویل:': '🎨 Delivery message style:',
+    '🎨 سبک پیام تحویل کانفیگ:': '🎨 Config delivery message style:',
+    '🎨 سبک پیام تحویل کانفیگ\n\nبا انتخاب هر سبک، یک پیش\u200cنمایش با داده\u200cی نمونه برایت ارسال می\u200cشود. اگر برای نوع پنلی «قالب پیام تحویل» سفارشی ذخیره کرده باشی، همان قالب سفارشی اولویت دارد.':
+        '🎨 Config delivery message style\n\nChoosing a style sends you a preview built from sample data. '
+        'If you saved a custom «delivery message template» for a panel type, that custom template takes priority.',
+    'سبک تحویل ذخیره شد.': 'Delivery style saved.',
+    '👁 پیش\u200cنمایش:': '👁 Preview:',
+    'لطفاً متن، عکس، ویدیو یا فایل ارسال کنید.': 'Please send text, a photo, a video or a file.',
+    '⑤ پورسانت درصدی روی شارژ کیف پول زیرمجموعه': '⑤ Percentage commission on a sub-user wallet top-up',
+    '✏️ تغییر درصد پورسانت شارژ': '✏️ Change the top-up commission percent',
+    '✏️ تغییر سقف تعداد شارژها (۰=نامحدود)': '✏️ Change the top-up count cap (0 = unlimited)',
+    '✏️ تغییر حداقل مبلغ شارژ (۰=بدون حداقل)': '✏️ Change the minimum top-up amount (0 = no minimum)',
+    'عملیات یافت نشد.': 'Operation not found.',
+    'فقط دسته\u200cی ناقص یا ناموفق قابل ادامه است.': 'Only an incomplete or failed batch can be resumed.',
+    'همه\u200cی سرویس\u200cهای این دسته ساخته شده است.': 'Every service of this batch has already been created.',
+    'این عملیات هنوز در حال اجراست.': 'This operation is still running.',
+    'ساخت این دسته هنوز تمام نشده است.': 'This batch has not finished being created yet.',
+    'یک عملیات روی این دسته در حال اجراست.': 'An operation on this batch is already running.',
+    'سرویس قابل مدیریتی در این انتخاب وجود ندارد.': 'There is no manageable service in this selection.',
+})
+EXTRA_DYNAMIC_PHRASES.extend([
+    ('✅ درصد پورسانت شارژ کیف پول روی {x}٪ تنظیم شد.', '✅ The wallet top-up commission percent was set to {x}%.'),
+    ('✅ سقف تعداد شارژهای پورسانت\u200cدار روی «{x}» تنظیم شد.', '✅ The commissioned top-up count cap was set to «{x}».'),
+    ('✅ حداقل مبلغ شارژ برای پورسانت روی «{x}» تنظیم شد.', '✅ The minimum top-up amount for commission was set to «{x}».'),
+    ('درصد: {x}% (۰=غیرفعال) | سقف: {x} | حداقل: {x}', 'Percent: {x}% (0 = off) | Cap: {x} | Minimum: {x}'),
+])
