@@ -2424,9 +2424,11 @@ def test_delivery_styles_bulk_batches_and_topup_commission_are_wired():
     assert "tier_discount_amount: int = 0," in orders
     assert "tier_discount_amount=tier_amount," in (ROOT / "miniapp/server.py").read_text(encoding="utf-8")
     resellers = (ROOT / "db/resellers.py").read_text(encoding="utf-8")
-    assert 'def _backfill_renewal_tier_discount_v1(self, conn, fallback_days: int = 60):' in resellers
-    assert '"renewal_tier_discount_backfill_v1"' in resellers
-    assert "self._backfill_renewal_tier_discount_v1(conn)" in base
+    # Forward-only: the tier discount is applied to new full renewals, but never
+    # refunded retroactively (that would write money into live wallets on upgrade).
+    assert "_backfill_renewal_tier_discount_v1" not in resellers
+    assert "renewal_tier_discount_backfill_v1" not in resellers
+    assert "_backfill_renewal_tier_discount_v1" not in base
     assert "def _inline_commission_owner(self, buyer_tg_id: int):" in resellers
 
     # Deleting a panel must not leave its id behind in the PayG/accounting settings.
