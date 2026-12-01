@@ -3543,6 +3543,26 @@ EXTRA_PHRASES.update({
     'یک عملیات روی این دسته در حال اجراست.': 'An operation on this batch is already running.',
     'سرویس قابل مدیریتی در این انتخاب وجود ندارد.': 'There is no manageable service in this selection.',
 })
+# 4.47.0: «حساب‌های من» در منوی اصلی (وضعیت و کانفیگ‌های هر اکانت).
+EXTRA_PHRASES.update({
+    '📊 وضعیت اکانت\u200cهای من': '📊 My accounts status',
+    'شما اکانتی برای نمایش ندارید.': 'You have no account to show.',
+    'برای دیدن کانفیگ\u200cهای هر اکانت روی آن بزنید.': 'Tap an account to see its configs.',
+    '⏳ روز باقی\u200cمانده:': '⏳ Days remaining:',
+    '🔋 حجم باقی\u200cمانده:': '🔋 Volume remaining:',
+    '📊 مصرف:': '📊 Used:',
+    'نامحدود': 'Unlimited',
+    'منقضی شده': 'Expired',
+    '🔗 لینک اشتراک:': '🔗 Subscription link:',
+    'برای کپی، روی هر کانفیگ بزنید.': 'Tap any config to copy it.',
+    'کانفیگ تکی\u200cای برای این اکانت پیدا نشد؛ از لینک اشتراک بالا استفاده کنید.':
+        'No individual config was found for this account; use the subscription link above.',
+    'برای این اکانت لینک کانفیگ ثبت نشده است.': 'No config link is recorded for this account.',
+    '✅ تعداد کانفیگ\u200cهای این اکانت:': '✅ Number of configs for this account:',
+    '🔄 بروزرسانی وضعیت': '🔄 Refresh status',
+    '⬅️ منوی اصلی': '⬅️ Main menu',
+    '⬅️ بازگشت به لیست اکانت\u200cها': '⬅️ Back to the accounts list',
+})
 EXTRA_DYNAMIC_PHRASES.extend([
     ('✅ درصد پورسانت شارژ کیف پول روی {x}٪ تنظیم شد.', '✅ The wallet top-up commission percent was set to {x}%.'),
     ('✅ سقف تعداد شارژهای پورسانت\u200cدار روی «{x}» تنظیم شد.', '✅ The commissioned top-up count cap was set to «{x}».'),

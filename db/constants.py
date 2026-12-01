@@ -141,6 +141,7 @@ DEFAULT_SETTINGS = {
     "btn_test": "🧪 کانفیگ تست رایگان",
     "btn_contact": "📞 ارتباط با پشتیبانی",
     "btn_my_orders": "🧾 حساب کاربری من",
+    "btn_my_accounts": "📊 وضعیت اکانت‌های من",
     "btn_referral": "🤝 زیرمجموعه‌گیری من",
     "btn_wallet": "👛 کیف پول من",
     "btn_admin_panel": "⚙️ پنل مدیریت",
@@ -455,7 +456,7 @@ DEFAULT_SETTINGS = {
     "adm_ssh_menu_style": "",
     "adm_custom_config_settings_style": "",
     # چیدمان دکمه‌های منوی اصلی (ترتیب و نمایش) - آرایه JSON از کلیدها
-    "menu_order": '["miniapp","btn_buy","btn_test","btn_my_orders","btn_referral","btn_wheel","btn_contact","btn_admin_panel"]',
+    "menu_order": '["miniapp","btn_buy","btn_test","btn_my_orders","btn_my_accounts","btn_referral","btn_wheel","btn_contact","btn_admin_panel"]',
     "miniapp_enabled": "1",
     # کلید اصلی بخش نمایندگی؛ "0" یعنی همه‌ی مسیرهای نمایندگی برای کاربران
     # (منوی سطوح، درخواست و پنل نماینده) مخفی و بسته می‌شود. مدیریت نماینده‌های
@@ -537,6 +538,7 @@ MENU_BUTTON_META = {
     "btn_buy": {"label": "دکمه خرید کانفیگ", "toggle_key": None, "admin_only": False, "has_text": True, "has_style": True, "default_text": "🛒 خرید کانفیگ"},
     "btn_test": {"label": "دکمه کانفیگ تست", "toggle_key": "test_enabled", "admin_only": False, "has_text": True, "has_style": True, "default_text": "🧪 کانفیگ تست رایگان"},
     "btn_my_orders": {"label": "دکمه حساب کاربری من", "toggle_key": None, "admin_only": False, "has_text": True, "has_style": True, "default_text": "🧾 حساب کاربری من"},
+    "btn_my_accounts": {"label": "دکمه وضعیت اکانت‌های من", "toggle_key": None, "admin_only": False, "has_text": True, "has_style": True, "default_text": "📊 وضعیت اکانت‌های من"},
     "btn_referral": {"label": "دکمه زیرمجموعه‌گیری", "toggle_key": "referral_button_enabled", "admin_only": False, "has_text": True, "has_style": True, "default_text": "🤝 زیرمجموعه‌گیری من"},
     "btn_wheel": {"label": "دکمه گردونه شانس", "toggle_key": "wheel_enabled", "admin_only": False, "has_text": True, "has_style": True, "default_text": "🎡 گردونه شانس"},
     "btn_contact": {"label": "دکمه ارتباط با پشتیبانی", "toggle_key": None, "admin_only": False, "has_text": True, "has_style": True, "default_text": "📞 ارتباط با پشتیبانی"},
@@ -634,7 +636,7 @@ DEFAULT_SETTINGS.update({key: default for key, _label, default in ACCOUNT_TOGGLE
 
 DEFAULT_MENU_ORDER = [
     "miniapp", "btn_reseller_panel", "btn_reseller_tiers", "btn_buy", "btn_test",
-    "btn_my_orders", "btn_tutorial", "btn_referral", "btn_wheel", "btn_contact", "btn_admin_panel",
+    "btn_my_orders", "btn_my_accounts", "btn_tutorial", "btn_referral", "btn_wheel", "btn_contact", "btn_admin_panel",
 ]
 
 

@@ -128,6 +128,9 @@ def _menu_items(db, is_admin: bool, is_reseller: bool, is_main_bot: bool, show_r
     def item_my_orders():
         return (settings.get("btn_my_orders", "🧾 حساب کاربری من"), settings.get("btn_my_orders_style", ""))
 
+    def item_my_accounts():
+        return (settings.get("btn_my_accounts", "📊 وضعیت اکانت‌های من"), settings.get("btn_my_accounts_style", ""))
+
     def item_referral():
         if settings.get("referral_button_enabled", "1") != "1":
             return None
@@ -196,6 +199,7 @@ def _menu_items(db, is_admin: bool, is_reseller: bool, is_main_bot: bool, show_r
         "btn_buy": item_buy,
         "btn_test": item_test,
         "btn_my_orders": item_my_orders,
+        "btn_my_accounts": item_my_accounts,
         "btn_tutorial": item_tutorial,
         "btn_referral": item_referral,
         "btn_wheel": item_wheel,
@@ -663,6 +667,20 @@ def my_orders_menu_kb(items, db=None) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton(text=label, callback_data=f"mo_v:{it['cb_id']}")])
     rows.append([InlineKeyboardButton(text=tr("⬅️ حساب کاربری"), callback_data="acct:hub")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def my_accounts_kb(buttons) -> InlineKeyboardMarkup:
+    """یک دکمه برای هر اکانت کاربر؛ زدن هر دکمه کانفیگ‌های همان اکانت را می‌فرستد."""
+    rows = [[InlineKeyboardButton(text=str(b["label"])[:64], callback_data=f"accs:{b['cb_id']}")] for b in buttons]
+    rows.append([InlineKeyboardButton(text=tr("🔄 بروزرسانی وضعیت"), callback_data="accs:list")])
+    rows.append([InlineKeyboardButton(text=tr("⬅️ منوی اصلی"), callback_data="acct:main_menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def my_accounts_back_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=tr("⬅️ بازگشت به لیست اکانت‌ها"), callback_data="accs:list")],
+    ])
 
 
 def my_order_item_kb(cb_id: str, deletable: bool) -> InlineKeyboardMarkup:

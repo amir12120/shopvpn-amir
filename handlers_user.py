@@ -4559,6 +4559,164 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         text = await _account_hub_text(message.from_user.id)
         await message.answer(text, parse_mode="Markdown", reply_markup=kb.account_hub_kb(db, is_main_bot))
 
+    # ------------------------------------------------------------------
+    # «وضعیت اکانت‌های من»: روز/حجم باقی‌مانده و درصد مصرف هر اکانت در یک نگاه،
+    # و با زدن روی هر اکانت، کانفیگ‌های همان اکانت (هر کانفیگ با یک کلیک کپی می‌شود).
+    # ------------------------------------------------------------------
+
+    def _account_row(item):
+        return item["custom"] if item["kind"] == "custom" else item["config"]
+
+    def _account_row_value(item, key, default=None):
+        row = _account_row(item)
+        try:
+            return row[key] if key in row.keys() else default
+        except (KeyError, IndexError, TypeError, AttributeError):
+            return default
+
+    def _account_label(item) -> str:
+        if item["kind"] == "custom":
+            cc = item["custom"]
+            return str(cc["display_name"] or cc["username"] or "اکانت")
+        return str(item.get("product_name") or "کانفیگ")
+
+    def _iso_ts(raw):
+        if not raw:
+            return None
+        try:
+            dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp())
+
+    async def _account_status(item) -> dict:
+        """وضعیت یک اکانت: حجم کل/مصرف‌شده (از پنل اگر شد، وگرنه از رکورد خود سرویس) و انقضا."""
+        link = _item_sub_link(item)
+        info = None
+        if str(link).startswith(("http://", "https://")):
+            try:
+                info = await asyncio.wait_for(fetch_sub_info(link), timeout=15)
+            except Exception:
+                logging.getLogger("handlers_user").debug(
+                    "دریافت وضعیت اکانت «%s» ناموفق بود", _account_label(item), exc_info=True,
+                )
+        total = used = 0
+        expire_ts = None
+        if info and info.get("ok"):
+            total = int(info.get("total") or 0)
+            used = int(info.get("upload") or 0) + int(info.get("download") or 0)
+            expire_ts = int(info.get("expire") or 0) or None
+        if expire_ts is None:
+            expire_ts = _iso_ts(_account_row_value(item, "expires_at"))
+        if total <= 0 and item["kind"] == "custom":
+            volume = _account_row_value(item, "volume_gb")
+            if volume:
+                total = int(float(volume) * 1024 ** 3)
+        return {"name": _account_label(item), "total": total, "used": used, "expire": expire_ts}
+
+    def _days_left_text(expire_ts) -> str:
+        if not expire_ts:
+            return tr("نامحدود")
+        seconds = int(expire_ts) - int(time.time())
+        if seconds <= 0:
+            return tr("منقضی شده")
+        days = seconds // 86400 + (1 if seconds % 86400 else 0)
+        return f"{days} {tr('روز')}"
+
+    async def _accounts_status(user_tg_id: int):
+        """متن وضعیت همه‌ی اکانت‌های کاربر و دکمه‌ی هر اکانت؛ اگر اکانتی نباشد، پیام خالی‌بودن."""
+        items = [it for it in _my_orders_items(user_tg_id) if it["kind"] in ("custom", "config")]
+        if not items:
+            return tr("شما اکانتی برای نمایش ندارید."), []
+        stats = await asyncio.gather(*[_account_status(it) for it in items])
+        blocks = [tr("📊 وضعیت اکانت‌های من"), tr("برای دیدن کانفیگ‌های هر اکانت روی آن بزنید.")]
+        buttons = []
+        for number, (item, st) in enumerate(zip(items, stats), start=1):
+            if st["total"] > 0:
+                remaining = _fmt_bytes(max(0, st["total"] - st["used"]))
+                percent = f"{round(min(100, st['used'] * 100 / st['total']))}٪"
+            else:
+                remaining = tr("نامحدود")
+                percent = "—"
+            blocks.append(
+                f"{number}. <b>{html.escape(st['name'])}</b>\n"
+                f"{tr('⏳ روز باقی‌مانده:')} {_days_left_text(st['expire'])}\n"
+                f"{tr('🔋 حجم باقی‌مانده:')} {remaining}\n"
+                f"{tr('📊 مصرف:')} {percent}"
+            )
+            buttons.append({"cb_id": item["cb_id"], "label": f"{number}. {st['name']}"})
+        return "\n\n".join(blocks), buttons
+
+    @router.message(F.text.func(lambda t: t in (db.get_setting("btn_my_accounts"), tr(db.get_setting("btn_my_accounts")))))
+    async def my_accounts(message: Message):
+        text, buttons = await _accounts_status(message.from_user.id)
+        await message.answer(
+            text, parse_mode="HTML", reply_markup=kb.my_accounts_kb(buttons) if buttons else None,
+        )
+
+    @router.callback_query(F.data == "accs:list")
+    async def cb_accounts_refresh(call: CallbackQuery):
+        text, buttons = await _accounts_status(call.from_user.id)
+        await _safe_edit(
+            call.message, text, parse_mode="HTML",
+            reply_markup=kb.my_accounts_kb(buttons) if buttons else None,
+        )
+        await call.answer()
+
+    @router.callback_query(F.data.startswith("accs:"))
+    async def cb_account_configs(call: CallbackQuery):
+        """کانفیگ‌های یک اکانت را می‌فرستد؛ هر کانفیگ داخل <code> است تا با یک لمس کپی شود."""
+        cb_id = call.data.split(":", 1)[1]
+        item = _find_my_orders_item(call.from_user.id, cb_id)
+        if not item or item["kind"] not in ("custom", "config"):
+            await call.answer(
+                db.get_text("handlers_user.auto_848eae5d", "این مورد یافت نشد (شاید قبلاً حذف شده)."), show_alert=True,
+            )
+            return
+        await call.answer()
+        name = html.escape(_account_label(item))
+        link = _item_sub_link(item)
+        if not str(link).startswith(("http://", "https://")):
+            await call.message.answer(
+                tr("برای این اکانت لینک کانفیگ ثبت نشده است."), reply_markup=kb.my_accounts_back_kb(),
+            )
+            return
+        try:
+            shown_link = await _shown_item_link(item, link)
+        except Exception:
+            shown_link = link
+        await call.message.answer(
+            f"📋 <b>{name}</b>\n\n"
+            + tr("🔗 لینک اشتراک:") + f"\n<code>{html.escape(str(shown_link))}</code>\n\n"
+            + tr("برای کپی، روی هر کانفیگ بزنید."),
+            parse_mode="HTML",
+        )
+        try:
+            links = await fetch_individual_links(link)
+        except Exception:
+            links = []
+        if not links:
+            await call.message.answer(
+                tr("کانفیگ تکی‌ای برای این اکانت پیدا نشد؛ از لینک اشتراک بالا استفاده کنید."),
+                reply_markup=kb.my_accounts_back_kb(),
+            )
+            return
+        chunk = ""
+        for cfg in links:
+            block = f"<code>{html.escape(str(cfg))}</code>\n\n"
+            if chunk and len(chunk) + len(block) > 3800:
+                await call.message.answer(chunk, parse_mode="HTML")
+                chunk = ""
+            chunk += block
+        if chunk:
+            await call.message.answer(chunk, parse_mode="HTML")
+        await call.message.answer(
+            tr("✅ تعداد کانفیگ‌های این اکانت:") + f" {len(links)}",
+            reply_markup=kb.my_accounts_back_kb(),
+        )
+
     @router.message(F.text.func(lambda t: t in (db.get_setting("btn_tutorial"), tr(db.get_setting("btn_tutorial")))))
     async def tutorial_menu_entry(message: Message):
         tutorials = await asyncio.to_thread(db.get_tutorials_for_target, tutorial_hub.GENERAL)
@@ -10531,6 +10689,8 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             await get_test_config(fake_message)
         elif key == "btn_my_orders":
             await my_orders(fake_message)
+        elif key == "btn_my_accounts":
+            await my_accounts(fake_message)
         elif key == "btn_tutorial":
             await tutorial_menu_entry(fake_message)
         elif key == "btn_wallet":
