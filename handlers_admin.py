@@ -30,7 +30,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.filters import Command, StateFilter
 from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
-from force_join import is_channel_member, missing_channels
+from force_join import is_channel_member, missing_channels, diagnose_channel
 from force_join_channels import parse_channels, serialize_channels
 
 AI_DESC_PROMPT = (
@@ -4056,6 +4056,25 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
         )
         await call.answer()
 
+    @router.callback_query(F.data == "adm_forcejoin_check")
+    async def cb_admin_forcejoin_check(call: CallbackQuery, bot: Bot):
+        if not full_admin_only(call.from_user.id):
+            return await deny_support(call)
+        await call.answer()
+        settings = await asyncio.to_thread(db.get_force_join_settings)
+        lines = [tr("وضعیت عضویت اجباری:") + " " + (tr("فعال") if settings["enabled"] else tr("غیرفعال"))]
+        if not settings["channels"]:
+            lines.append(tr("⛔️ هیچ کانالی ثبت نشده است."))
+        for channel in settings["channels"]:
+            ok, detail = await diagnose_channel(bot, channel)
+            if ok:
+                lines.append(f"✅ {channel}: " + tr("ربات ادمین است و چک عضویت کار می‌کند."))
+            else:
+                lines.append(f"⛔️ {channel}: " + tr("ربات ادمین نیست یا به کانال دسترسی ندارد؛ تا درست نشود چک عضویت برای همه رد می‌شود.") + f"\n({detail})")
+        exempt = await asyncio.to_thread(db.count_force_join_exempt)
+        lines.append(tr("کاربران معاف از عضویت (ورود با دیپ‌لینک/رفرال):") + f" {exempt}")
+        await call.message.answer("\n\n".join(lines))
+
     @router.callback_query(F.data == "adm_forcejoin_toggle")
     async def cb_admin_forcejoin_toggle(call: CallbackQuery):
         if not full_admin_only(call.from_user.id):
@@ -4440,6 +4459,12 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
                 f"سفارش کانفیگ شخصی #{order_id} | کاربر {order['user_id']} | یوزرنیم «{result.username}» | "
                 f"{order['custom_volume_gb']} گیگ | مبلغ: {order['final_price']:,}",
             ))
+            try:
+                await asyncio.to_thread(
+                    db.reward_referrer_if_first_purchase, order["user_id"], int(order["base_price"] or order["final_price"] or 0)
+                )
+            except Exception:
+                logging.getLogger("handlers_admin").exception("پرداخت پورسانت کانفیگ شخصی ناموفق بود.")
             try:
                 await send_telegram(bot, db, order["user_id"], "✅ کانفیگ شخصی شما ساخته شد!")
                 await deliver_config_to_user(
@@ -16006,7 +16031,7 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
         await replace_admin_view(
             call,
             tr("آیدی عددی تلگرام یا یوزرنیم کاربر را بفرست."),
-            reply_markup=kb.admin_back_kb("adm_stats"),
+            reply_markup=kb.admin_back_kb("adm_cat:management"),
         )
         await call.answer()
 
@@ -18821,7 +18846,7 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
         deny_support, deny_mid, safe_edit, replace_admin_view,
     )
 
-    admin_extra_settings.register(router, db, senior_admin_only, deny_mid, replace_admin_view)
+    admin_extra_settings.register(router, db, senior_admin_only, deny_mid, replace_admin_view, is_main_bot)
     admin_campaign.register(router, db, senior_admin_only, deny_mid)
     admin_dedicated_sub.register(router, db, senior_admin_only, deny_mid, replace_admin_view)
     admin_links.register(router, db, senior_admin_only, deny_mid, replace_admin_view)

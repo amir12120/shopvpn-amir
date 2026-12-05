@@ -292,7 +292,14 @@ class OrdersMixin:
                             (amount, row["user_id"]),
                         )
             self._grant_coins(conn, row["user_id"], renewal_points, coin_days)
-            return True
+            buyer_id = row["user_id"]
+            commission_base = int(row["base_price"] or row["final_price"] or 0)
+        try:
+            self._apply_inline_reseller_commission(buyer_id, commission_base)
+        except Exception:
+            import logging
+            logging.getLogger("orders").exception("پرداخت کارمزد نماینده روی تمدید سفارش #%s ناموفق بود.", order_id)
+        return True
 
 
     def get_order_cashback(self, order_id: int):
@@ -1823,10 +1830,25 @@ class OrdersMixin:
             )
 
 
+    @staticmethod
+    def _normalize_discount_input(code: str) -> str:
+        """Normalize user-typed discount code: drop invisible chars, ASCII digits, uppercase."""
+        text = str(code or "")
+        for ch in ("\u200c", "\u200d", "\u200e", "\u200f", "\ufeff", "\u00a0"):
+            text = text.replace(ch, "")
+        text = text.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+        return text.strip().upper()
+
     def get_discount_code(self, code: str):
+        raw = str(code or "").strip()
+        normalized = self._normalize_discount_input(code)
+        if not normalized:
+            return None
         with self._get_conn() as conn:
             return conn.execute(
-                "SELECT * FROM discount_codes WHERE code=?", (code.strip().upper(),)
+                "SELECT * FROM discount_codes WHERE code COLLATE NOCASE IN (?, ?) "
+                "ORDER BY (code=?) DESC LIMIT 1",
+                (normalized, raw, normalized),
             ).fetchone()
 
 

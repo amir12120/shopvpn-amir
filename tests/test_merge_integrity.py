@@ -192,6 +192,12 @@ UPSTREAM_FEATURE_MODULES = (
     # --- delivery styles, wallet-topup commission, tutorial documents, bulk batches ---
     "delivery_styles.py",
     "db/bulk_ops.py",
+    # --- upstream 10.3.0: Telegram rich messages, plan comparison, forbidden-join
+    # --- diagnostics, single-service panel migration ---
+    "rich_message.py",
+    "rich_modes.py",
+    "rich_markdown.py",
+    "plan_compare.py",
 )
 
 # Upstream keeps re-uploading these with a module-level `from i18n import tr`
@@ -306,6 +312,50 @@ def test_payg_widgets_profile_media_and_delivery_extras_are_wired():
 
     # The delivery-template fields are read dynamically, so they are not dead keys.
     assert 'f"delivery_message_template_{provider_key}"' in config_delivery
+
+
+def test_rich_messages_plan_compare_and_panel_migration_are_wired():
+    """The 10.3.0 batch: every new module must be reachable from a real entry point."""
+    bot_manager = (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "import rich_message" in bot_manager
+    assert "dp.include_router(rich_message.create_router(db))" in bot_manager
+    assert "import plan_compare" in bot_manager
+    assert "dp.include_router(plan_compare.create_router(db))" in bot_manager
+
+    keyboards = (ROOT / "keyboards.py").read_text(encoding="utf-8")
+    assert "plan_compare.compare_button(db, category_id, len(products))" in keyboards
+    assert "def welcome_gift_pick_kb(" in keyboards
+
+    config_delivery = (ROOT / "config_delivery.py").read_text(encoding="utf-8")
+    assert "import rich_message" in config_delivery
+    assert "rich_message.send_rich(" in config_delivery
+
+    delivery_styles = (ROOT / "delivery_styles.py").read_text(encoding="utf-8")
+    assert '("rich",' in delivery_styles
+    assert "def render_rich(" in delivery_styles
+
+    handlers_user = (ROOT / "handlers_user.py").read_text(encoding="utf-8")
+    assert "rich_markdown.markdown_to_rich_html(" in handlers_user
+    assert "rich_message.try_send_rich(" in handlers_user
+
+    schema = (ROOT / "extra_settings_schema.py").read_text(encoding="utf-8")
+    assert "rich_messages_mode" in schema
+    assert "rich_modes.MODE_OPTIONS" in schema
+
+    panel_migration = (ROOT / "panel_migration.py").read_text(encoding="utf-8")
+    assert "async def migrate_single(" in panel_migration
+    assert "db.pm_apply_product" in panel_migration
+    admin_panel = (ROOT / "admin_panel/server.py").read_text(encoding="utf-8")
+    assert "/api/custom-configs/{custom_config_id}/migrate-panel" in admin_panel
+    assert "pm.migrate_single(" in admin_panel
+    assert "def pm_dest_products(" in (ROOT / "db/panel_migration.py").read_text(encoding="utf-8")
+
+    force_join = (ROOT / "force_join.py").read_text(encoding="utf-8")
+    assert "async def diagnose_channel(" in force_join
+    assert "diagnose_channel(bot, channel)" in (ROOT / "handlers_admin.py").read_text(encoding="utf-8")
+
+    assert 'id="mainapp"' in (ROOT / "sub_server/sub_page.html").read_text(encoding="utf-8")
+    assert "def resolve_main_apps(" in (ROOT / "dedicated_sub.py").read_text(encoding="utf-8")
 
 
 def test_upstream_feature_modules_still_shipped_and_wired():
@@ -2398,7 +2448,8 @@ def test_delivery_styles_bulk_batches_and_topup_commission_are_wired():
     tickets = (ROOT / "db/tickets.py").read_text(encoding="utf-8")
     assert "document_file_id: str = None, document_name: str = None" in tickets
     tutorial = (ROOT / "tutorial.py").read_text(encoding="utf-8")
-    assert 'if s["video_file_id"] or s["photo_file_id"] or s["document_file_id"]:' in tutorial
+    # 10.3.0 refactor: the media condition is computed once into `has_media`.
+    assert 'has_media = s["video_file_id"] or s["photo_file_id"] or s["document_file_id"]' in tutorial
     assert 'await bot.send_document(chat_id, s["document_file_id"], caption=caption)' in tutorial
     assert '("tutorial_steps", "document_file_id", "TEXT")' in base
     assert "photo_file_id, video_file_id, document_file_id, document_name," in handlers_admin

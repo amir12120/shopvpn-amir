@@ -186,6 +186,9 @@ jobs:
               # Upstream 10.2.0 batch: delivery styles, bulk-batch storage and the
               # wallet-topup referral commission.
               "delivery_styles", "db.bulk_ops",
+              # Upstream 10.3.0 batch: Telegram rich messages, plan comparison and
+              # single-service panel migration.
+              "rich_message", "rich_modes", "rich_markdown", "plan_compare",
               # New third-party dependencies from requirements.txt: prove the
               # lean install can actually import them on the target box.
               "telethon", "arabic_reshaper", "bidi", "asyncssh",

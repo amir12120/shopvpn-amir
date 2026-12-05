@@ -45,6 +45,8 @@ import phone_gate
 import ai_media
 import category_media
 from draft_stream import DraftStreamer
+import rich_markdown
+import rich_message
 import account_link
 import web_auth
 import receipt_ai_check
@@ -247,6 +249,25 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         remaining = max(max_balance - current_balance, 0)
         return f"\nسقف موجودی کیف پول: {max_balance:,} تومان (حداکثر مبلغ قابل شارژ فعلی: {remaining:,} تومان)"
 
+    def _wallet_topup_prompt(min_topup: int, cap_line: str) -> str:
+        """متن پیام «چه مبلغی می‌خواهید شارژ کنید؟».
+
+        اگر ادمین متن را از پنل وب/مینی‌اپ (تنظیمات ← کیف پول و کش‌بک) ویرایش کرده باشد همان
+        استفاده می‌شود (عیناً و بدون ترجمه‌ی خودکار، چون نوشته‌ی خود ادمین است)؛ در غیر این
+        صورت متن پیش‌فرض مثل قبل از مسیر ترجمه (tr) رد می‌شود تا کاربر انگلیسی هم ترجمه‌اش را ببیند.
+        """
+        from db.constants import WALLET_TOPUP_PROMPT_DEFAULT, WALLET_TOPUP_PROMPT_KEY
+
+        def _fill(text: str, cap: str) -> str:
+            return text.replace("{min_topup}", f"{min_topup:,}").replace("{cap_line}", cap)
+
+        custom = str(db.get_setting(WALLET_TOPUP_PROMPT_KEY, "") or "").replace("\r\n", "\n").strip()
+        if not custom or custom == WALLET_TOPUP_PROMPT_DEFAULT.strip():
+            return tr(_fill(WALLET_TOPUP_PROMPT_DEFAULT, cap_line))
+        if cap_line and "{cap_line}" not in custom:
+            custom += "{cap_line}"
+        return _fill(custom, tr(cap_line) if cap_line else "")
+
     router = Router()
 
 
@@ -444,6 +465,9 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             cfg, intro_lines, card_number, card_holder, bank_name, int(final_price), auto=False,
         )
         markup = _card_pay_markup(cfg, card_number, card_holder, int(final_price), back_cb=back_cb)
+        rich_html = card_payment_ui.build_rich_html(
+            cfg, intro_lines, card_number, card_holder, bank_name, int(final_price), auto=False,
+        ) if rich_message.rich_allowed(db, _uid) else None
         if _card.get("photo_file_id"):
             try:
                 _photo_msg = await target.answer_photo(
@@ -452,9 +476,15 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                 await _schedule_card_msg_autodelete(_photo_msg.chat.id, _photo_msg.message_id)
             except Exception:
                 logger.warning("ارسال تصویر کارت‌به‌کارت ناموفق بود.", exc_info=True)
-        sent = await target.answer(
-            text, parse_mode="Markdown", reply_markup=markup, protect_content=bool(cfg["protect"]) or None,
-        )
+        sent = None
+        if rich_html:
+            sent = await rich_message.try_send_rich(
+                target.bot, db, target.chat.id, rich_html, reply_markup=markup,
+                protect_content=bool(cfg["protect"]) or None)
+        if sent is None:
+            sent = await target.answer(
+                text, parse_mode="Markdown", reply_markup=markup, protect_content=bool(cfg["protect"]) or None,
+            )
         await _schedule_card_msg_autodelete(sent.chat.id, sent.message_id)
 
     async def _send_card_auto_details(target, intro_lines: list, kind: str, ref_id: int,
@@ -500,9 +530,18 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             cfg, invoice["card_number"], invoice["card_holder"], int(invoice["amount_toman"]),
             extra_rows=[status_row], back_cb=back_cb,
         )
-        sent = await target.answer(
-            text, parse_mode="Markdown", reply_markup=markup, protect_content=bool(cfg["protect"]) or None,
-        )
+        sent = None
+        if rich_message.rich_allowed(db, target.chat.id):
+            sent = await rich_message.try_send_rich(
+                target.bot, db, target.chat.id,
+                card_payment_ui.build_rich_html(
+                    cfg, intro_lines, invoice["card_number"], invoice["card_holder"], invoice.get("bank_name"),
+                    int(invoice["amount_toman"]), auto=True, timeout_minutes=timeout_minutes),
+                reply_markup=markup, protect_content=bool(cfg["protect"]) or None)
+        if sent is None:
+            sent = await target.answer(
+                text, parse_mode="Markdown", reply_markup=markup, protect_content=bool(cfg["protect"]) or None,
+            )
         await _schedule_card_msg_autodelete(sent.chat.id, sent.message_id)
 
     async def _start_customgw_payment(target_message, state: FSMContext, phone_state,
@@ -659,9 +698,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         if len(choices) == 1:
             await _wg_enqueue(call, int(choices[0]["id"]))
             return
-        rows = [[InlineKeyboardButton(text=str(c["title"])[:60], callback_data=f"wg_pick:{int(c['id'])}")] for c in choices]
-        rows.append([InlineKeyboardButton(text=tr("⬅️ بازگشت"), callback_data=back_callback)])
-        await _wg_edit(call, tr("🎁 یکی از اشتراک‌های هدیه را انتخاب کنید:"), InlineKeyboardMarkup(inline_keyboard=rows))
+        await _wg_edit(call, tr("🎁 یکی از اشتراک‌های هدیه را انتخاب کنید:"), kb.welcome_gift_pick_kb(choices, back_callback))
         await call.answer()
 
     @router.callback_query(F.data == "welcome_gift_claim")
@@ -947,11 +984,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         min_topup = int((await asyncio.to_thread(db.get_setting, "min_amount_wallet_topup", "1000")) or "1000")
         cap_line = await _wallet_topup_cap_line(message.from_user.id)
         await state.set_state(WalletTopup.waiting_amount)
-        await message.answer(
-            tr(f"💰 چه مبلغی (به تومان) می‌خواهید به کیف پول خود شارژ کنید؟ فقط عدد ارسال کنید (مثال: 100000):\n"
-            f"حداقل مبلغ شارژ: {min_topup:,} تومان{cap_line}"),
-            reply_markup=kb.cancel_kb(),
-        )
+        await message.answer(_wallet_topup_prompt(min_topup, cap_line), reply_markup=kb.cancel_kb())
 
     @router.message(Command("help"))
     async def help_cmd(message: Message):
@@ -3524,6 +3557,13 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             user_id, server["id"], result.username, volume_gb,
             duration_days, result.subscription_url, order_id=order_id, product_id=product_id,
         ))
+        try:
+            paid_order = await asyncio.to_thread(db.get_order, order_id)
+            await asyncio.to_thread(
+                db.reward_referrer_if_first_purchase, user_id, int((paid_order["base_price"] if paid_order else 0) or 0)
+            )
+        except Exception:
+            logging.getLogger("handlers_user").exception("پرداخت پورسانت کانفیگ شخصی ناموفق بود.")
         await message.answer(
             covered_text or db.get_text('handlers_user.auto_5f36061a', '✅ مبلغ سفارش شما به\u200cطور کامل از کیف پول پوشش داده شد.\nکانفیگ شما در پیام بعدی ارسال می\u200cشود 👇'),
             reply_markup=kb.menu_for_user(db, user_id, is_main_bot),
@@ -5044,7 +5084,8 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             elif cc["source"] == "test":
                 label = f"🧪 «{label_name}» (تست، {cc['volume_gb']:g} گیگ / {cc['duration_days']:g} روز)"
             else:
-                label = f"🛠 «{label_name}» ({cc['volume_gb']} گیگ / {cc['duration_days']} روز)"
+                _pl = (cc["product_label"] if "product_label" in cc.keys() else None)
+                label = (f"🛠 {_pl} · «{label_name}»" if _pl else f"🛠 «{label_name}»") + f" ({cc['volume_gb']} گیگ / {cc['duration_days']} روز)"
             items.append({"cb_id": f"x{cc['id']}", "kind": "custom", "label": label, "custom": cc,
                           "payg": is_payg, "_ts": cc["created_at"] or ""})
 
@@ -5286,6 +5327,16 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                         "خواندن اطلاعات تازه از پنل برای «%s» ناموفق بود؛ لینک ذخیره‌شده نمایش داده می‌شود.",
                         cc["username"],
                     )
+            if not item.get("payg") and server and server["is_active"]:
+                try:
+                    live_usage = await asyncio.wait_for(get_provider(server).get_user_usage(cc["username"]), timeout=8)
+                    synced_row = await asyncio.to_thread(db.sync_custom_config_from_panel, cc["id"], live_usage)
+                    if synced_row:
+                        cc = dict(synced_row)
+                except Exception:
+                    logging.getLogger("handlers_user").debug(
+                        "هم‌سازی حجم/مدت «%s» با پنل ناموفق بود.", cc["username"], exc_info=True,
+                    )
             if item.get("payg"):
                 import payg as _payg
                 try:
@@ -5315,7 +5366,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                 )
             else:
               text = (
-                f"🛠 کانفیگ شخصی «{escape_md(cc['display_name'] or cc['username'])}»\n"
+                f"🛠 {escape_md(cc['product_label']) if ('product_label' in cc.keys() and cc['product_label']) else 'کانفیگ شخصی'} «{escape_md(cc['display_name'] or cc['username'])}»\n"
                 f"📶 حجم: {cc['volume_gb']} گیگ | ⏳ مدت: {cc['duration_days']} روز\n"
                 f"وضعیت: {'🟢 فعال' if (cc['enabled'] if 'enabled' in cc.keys() else 1) == 1 else '🔴 غیرفعال'} | "
                 f"تمدید خودکار: {'🟢 فعال' if (cc['auto_renew'] if 'auto_renew' in cc.keys() else 0) == 1 else '🔴 غیرفعال'}\n"
@@ -7814,12 +7865,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         min_topup = int((await asyncio.to_thread(db.get_setting, "min_amount_wallet_topup", "1000")) or "1000")
         cap_line = await _wallet_topup_cap_line(call.from_user.id)
         await state.set_state(WalletTopup.waiting_amount)
-        await _safe_edit(
-            call.message,
-            f"💰 چه مبلغی (به تومان) می‌خواهید به کیف پول خود شارژ کنید؟ فقط عدد ارسال کنید (مثال: 100000):\n"
-            f"حداقل مبلغ شارژ: {min_topup:,} تومان{cap_line}",
-            reply_markup=kb.cancel_kb(),
-        )
+        await _safe_edit(call.message, _wallet_topup_prompt(min_topup, cap_line), reply_markup=kb.cancel_kb())
         await call.answer()
 
     async def _begin_topup(message, state, user_id: int, amount: int) -> bool:
@@ -9829,7 +9875,12 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             )
             return
 
-        await message.answer(result["reply"], reply_markup=kb.ai_chat_kb())
+        if rich_message.rich_allowed(db, message.chat.id):
+            await rich_message.send_rich(
+                bot, db, message.chat.id, html=rich_markdown.markdown_to_rich_html(result["reply"]),
+                fallback_html=result["reply"], reply_markup=kb.ai_chat_kb())
+        else:
+            await message.answer(result["reply"], reply_markup=kb.ai_chat_kb())
 
         # اگر دستیار تشخیص داد کاربر می‌خواهد محصولی بخرد، همان کارت خرید
         # واقعی (قیمت زنده + اعمال خودکار کیف پول + دکمه‌های واقعی پرداخت) را
