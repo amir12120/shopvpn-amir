@@ -24,6 +24,11 @@ class _StubBase(Exception):
     def __repr__(self):
         return "<%s %s>" % (type(self).__name__, vars(self))
 
+    def __class_getitem__(cls, item):
+        # aiogram's real base classes are generic (e.g. TelegramMethod[Message]);
+        # the stub must accept the same subscription syntax.
+        return cls
+
 
 class _StubModule(types.ModuleType):
     def __getattr__(self, name):
