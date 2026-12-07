@@ -2495,6 +2495,51 @@ def test_delivery_styles_bulk_batches_and_topup_commission_are_wired():
     wui = (ROOT / "panel_providers/wui_provider.py").read_text(encoding="utf-8")
     assert "if status in (204, 404) or (status < 400 and not raw):" in wui
 
+    # A full renewal with a reset must zero the traffic BEFORE the new cap is
+    # applied, and a failed reset must surface instead of being swallowed. With
+    # 28 GB used and a fresh 10 GB cap the panel would otherwise mark the user
+    # limited at once, and the (previously ignored) reset can no longer bring
+    # the service back.
+    for prov_name, reset_path in (("marzban_provider.py", "/api/user/{username}/reset"),
+                                  ("marzneshin_provider.py", "/api/users/{username}/reset")):
+        src = (ROOT / "panel_providers" / prov_name).read_text(encoding="utf-8")
+        block = (
+            "            if reset_usage:\n"
+            "                try:\n"
+            "                    async with session.post(\n"
+            f'                        f"{{self._base_url()}}{reset_path}", headers=headers,\n'
+            "                        timeout=aiohttp.ClientTimeout(total=20),\n"
+            "                    ) as rresp:\n"
+            "                        if rresp.status >= 400:\n"
+            "                            rtext = await rresp.text()\n"
+            '                            raise PanelError(f"خطا در ریست مصرف کاربر روی پنل (کد {rresp.status}): {rtext[:300]}")\n'
+            "                except (aiohttp.ClientError, asyncio.TimeoutError) as e:\n"
+        )
+        assert block in src, f"{prov_name}: the reset block was lost or its error is swallowed again"
+        first_reset = src.index(block)
+        put_at = src.index("async with session.put(", first_reset)
+        assert first_reset < put_at, f"{prov_name}: the reset must be sent before the new cap"
+
+    pg = (ROOT / "panel_providers/pasarguard_provider.py").read_text(encoding="utf-8")
+    assert "async def _reset_usage_strict(self, session, headers, username: str):" in pg
+    assert ("async def _ensure_reset_applied(self, session, headers, username: str, "
+            "payload: dict, data: dict) -> dict:") in pg
+    pg_reset = "            if reset_usage:\n                await self._reset_usage_strict(session, headers, username)\n"
+    assert pg_reset in pg, "pasarguard_provider.py: the strict reset must run before the PUT"
+    assert pg.index(pg_reset) < pg.index("async with session.put(", pg.index(pg_reset))
+    assert ("data = await self._ensure_reset_applied(session, headers, username, payload, data)"
+            in pg), "pasarguard_provider.py: the post-renewal reset verification was dropped"
+
+    rb = (ROOT / "panel_providers/rebecca_provider.py").read_text(encoding="utf-8")
+    rb_reset = 'await self._call(session, "POST", f"user/{username}/reset", "ریست مصرف")'
+    assert rb_reset in rb
+    assert rb.index(rb_reset) < rb.index('session, "PUT", f"user/{username}"', rb.index(rb_reset))
+    assert "except PanelError:\n                    pass" not in rb, (
+        "rebecca_provider.py: a failed reset is swallowed again")
+
+    assert (ROOT / "tests" / "test_full_renewal_reset_order.py").is_file(), (
+        "the upstream reset-order test was not moved into tests/")
+
     for name in ("test_bronze_commission.py", "test_bulk_batches.py",
                  "test_delivery_styles.py", "test_panel_delete_tariff.py",
                  "test_tutorial_documents.py"):
