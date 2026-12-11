@@ -198,6 +198,10 @@ UPSTREAM_FEATURE_MODULES = (
     "rich_modes.py",
     "rich_markdown.py",
     "plan_compare.py",
+    # --- upstream 10.4.0: premium emoji proxy, expired-account purge per panel,
+    # --- delete_old in panel migration, PayG button colour, ticket dept look ---
+    "premium_emoji.py",
+    "diag_commission.py",
 )
 
 # Upstream keeps re-uploading these with a module-level `from i18n import tr`
@@ -356,6 +360,62 @@ def test_rich_messages_plan_compare_and_panel_migration_are_wired():
 
     assert 'id="mainapp"' in (ROOT / "sub_server/sub_page.html").read_text(encoding="utf-8")
     assert "def resolve_main_apps(" in (ROOT / "dedicated_sub.py").read_text(encoding="utf-8")
+
+
+def test_premium_emoji_is_wired_into_every_send_path():
+    """Upstream 10.4.0: the premium-emoji proxy must intercept bot output, be
+    configurable from the admin bot and fall back to the plain request."""
+    premium = (ROOT / "premium_emoji.py").read_text(encoding="utf-8")
+    assert "async def send(bot, db, method, request_timeout, call):" in premium
+    assert "def new_bot(token: str, db, **kwargs):" in premium
+    assert "def is_emoji_error(exc) -> bool:" in premium
+
+    bot_manager = (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "import premium_emoji" in bot_manager
+    assert "premium_emoji.send(self, db, method, request_timeout, super().__call__)" in bot_manager
+    miniapp = (ROOT / "miniapp/server.py").read_text(encoding="utf-8")
+    assert "premium_emoji.new_bot(tenant.bot_token, db)" in miniapp
+
+    handlers_admin = (ROOT / "handlers_admin.py").read_text(encoding="utf-8")
+    assert "import premium_emoji" in handlers_admin
+    assert "premium_emoji.load_map(db)" in handlers_admin
+    assert "premium_emoji.KEY_ENABLED" in handlers_admin
+    assert '"class AdminPremiumEmoji(StatesGroup):"' not in handlers_admin
+    assert "class AdminPremiumEmoji(StatesGroup):" in (ROOT / "states.py").read_text(encoding="utf-8")
+    keyboards = (ROOT / "keyboards.py").read_text(encoding="utf-8")
+    assert "def admin_premium_emoji_kb(db)" in keyboards
+    assert "adm_premium_emoji" in (ROOT / "admin_help.py").read_text(encoding="utf-8")
+
+
+def test_expired_purge_and_delete_old_are_wired():
+    """Upstream 10.4.0: manual expired-account purge per panel, delete_old in
+    panel migration, PayG button colour and ticket department look."""
+    cleanup_loop = (ROOT / "cleanup_loop.py").read_text(encoding="utf-8")
+    assert "def expired_accounts_summary(" in cleanup_loop
+    assert "async def purge_expired_for_panel(" in cleanup_loop
+    assert "async def _user_missing_on_panel(" in cleanup_loop
+    assert "def get_expired_custom_configs_for_panel(" in (ROOT / "db/system.py").read_text(encoding="utf-8")
+
+    handlers_admin = (ROOT / "handlers_admin.py").read_text(encoding="utf-8")
+    assert '"adm_panel_expired:"' in handlers_admin
+    assert "cleanup_loop.purge_expired_for_panel(" in handlers_admin
+    keyboards = (ROOT / "keyboards.py").read_text(encoding="utf-8")
+    assert "def panel_expired_purge_confirm_kb(server_id: int)" in keyboards
+    assert 'callback_data=f"adm_panel_expired:{server[\'id\']}"' in keyboards
+    admin_panel = (ROOT / "admin_panel/server.py").read_text(encoding="utf-8")
+    assert "cleanup_loop.purge_expired_for_panel(" in admin_panel
+
+    migration = (ROOT / "panel_migration.py").read_text(encoding="utf-8")
+    assert "delete_old: bool = False" in migration
+    assert "old_delete_failed=old_delete_failed" in migration
+    assert "delete_old=body.delete_old" in admin_panel
+
+    payg = (ROOT / "payg.py").read_text(encoding="utf-8")
+    assert "def get_payg_color(db=None) -> str:" in payg
+    assert "get_payg_color(db)" in keyboards
+    assert "def clean_department_emoji(value) -> str:" in (ROOT / "db/tickets.py").read_text(encoding="utf-8")
+    assert "clean_department_emoji(emoji)" in (ROOT / "db/tickets.py").read_text(encoding="utf-8")
+    assert "button_color" in (ROOT / "db/_base.py").read_text(encoding="utf-8")
 
 
 def test_upstream_feature_modules_still_shipped_and_wired():
@@ -2523,12 +2583,15 @@ def test_delivery_styles_bulk_batches_and_topup_commission_are_wired():
     pg = (ROOT / "panel_providers/pasarguard_provider.py").read_text(encoding="utf-8")
     assert "async def _reset_usage_strict(self, session, headers, username: str):" in pg
     assert ("async def _ensure_reset_applied(self, session, headers, username: str, "
-            "payload: dict, data: dict) -> dict:") in pg
+            "payload: dict, data: dict,\n"
+            "                                    used_before: int = 0) -> dict:") in pg
     pg_reset = "            if reset_usage:\n                await self._reset_usage_strict(session, headers, username)\n"
     assert pg_reset in pg, "pasarguard_provider.py: the strict reset must run before the PUT"
     assert pg.index(pg_reset) < pg.index("async with session.put(", pg.index(pg_reset))
-    assert ("data = await self._ensure_reset_applied(session, headers, username, payload, data)"
-            in pg), "pasarguard_provider.py: the post-renewal reset verification was dropped"
+    assert ("data = await self._ensure_reset_applied(\n"
+            "                    session, headers, username, payload, data,\n"
+            "                    used_before=int(current.get(\"used_traffic\") or 0),\n"
+            "                )" in pg), "pasarguard_provider.py: the post-renewal reset verification was dropped"
 
     rb = (ROOT / "panel_providers/rebecca_provider.py").read_text(encoding="utf-8")
     rb_reset = 'await self._call(session, "POST", f"user/{username}/reset", "ریست مصرف")'
