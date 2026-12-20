@@ -10,8 +10,13 @@ os.environ.setdefault("OWNER_ID", "1")
 import referral_image as ri  # noqa: E402
 
 try:  # Pillow در CI سبک نصب نیست؛ بقیه‌ی تست‌ها بدون آن هم اجرا می‌شوند
-    from PIL import Image as _PILImage
-    HAVE_PIL = True
+    import types as _types
+
+    import PIL.Image as _PILImage
+
+    # تست‌های دیگر (مثل test_qr_delivery_fallback) در نبود Pillow یک MagicMock
+    # در sys.modules می‌گذارند؛ آن را Pillow واقعی حساب نکن.
+    HAVE_PIL = isinstance(_PILImage, _types.ModuleType) and hasattr(_PILImage, "new")
 except Exception:  # pragma: no cover
     _PILImage = None
     HAVE_PIL = False
