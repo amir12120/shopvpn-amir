@@ -202,6 +202,9 @@ UPSTREAM_FEATURE_MODULES = (
     # --- delete_old in panel migration, PayG button colour, ticket dept look ---
     "premium_emoji.py",
     "diag_commission.py",
+    # --- upstream 10.5.0: referral invite image, service-message guard ---
+    "referral_image.py",
+    "service_message_guard.py",
 )
 
 # Upstream keeps re-uploading these with a module-level `from i18n import tr`
@@ -2606,4 +2609,48 @@ def test_delivery_styles_bulk_batches_and_topup_commission_are_wired():
     for name in ("test_bronze_commission.py", "test_bulk_batches.py",
                  "test_delivery_styles.py", "test_panel_delete_tariff.py",
                  "test_tutorial_documents.py"):
+        assert (ROOT / "tests" / name).is_file(), f"{name} was not moved into tests/"
+
+
+def test_referral_image_and_service_message_guard_are_wired():
+    referral = (ROOT / "referral_image.py").read_text(encoding="utf-8")
+    assert "REFERRAL_IMAGE_PATH" in referral
+    assert "def build_caption(link: str) -> str:" in referral
+    handlers_admin = (ROOT / "handlers_admin.py").read_text(encoding="utf-8")
+    assert "import referral_image" in handlers_admin
+    assert "referral_image.save_image_bytes" in handlers_admin
+    assert "referral_image.remove_image" in handlers_admin
+    handlers_user = (ROOT / "handlers_user.py").read_text(encoding="utf-8")
+    assert "import referral_image" in handlers_user
+    assert "referral_image.build_caption(link)" in handlers_user
+    assert "adm_referral_image_upload" in (ROOT / "keyboards.py").read_text(encoding="utf-8")
+    admin_panel = (ROOT / "admin_panel/server.py").read_text(encoding="utf-8")
+    assert '"/api/settings/referral-image"' in admin_panel
+    guard = (ROOT / "service_message_guard.py").read_text(encoding="utf-8")
+    assert "def is_self_or_service_message(event, bot=None) -> bool:" in guard
+    bot_manager = (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "from service_message_guard import ServiceMessageGuardMiddleware" in bot_manager
+    assert "dp.message.outer_middleware(ServiceMessageGuardMiddleware())" in bot_manager
+    assert "db.purge_self_user, bot.id" in bot_manager
+    assert 'if getattr(user, "is_bot", False):' in (ROOT / "blocked_user.py").read_text(encoding="utf-8")
+    # Per-panel purchase/renew/single-config switches and W-UI zip delivery.
+    panels = (ROOT / "db/panels.py").read_text(encoding="utf-8")
+    assert "def panel_allows_buy(self, server_id) -> bool:" in panels
+    assert "def custom_config_renew_blocked(self, cc) -> bool:" in panels
+    assert "def get_config_zip(self, username: str) -> bytes:" in (ROOT / "panel_providers/wui_provider.py").read_text(encoding="utf-8")
+    # Signup gift delay in days/hours/minutes and the delivery home button.
+    sg = (ROOT / "signup_gift.py").read_text(encoding="utf-8")
+    assert "def parse_delay_minutes(text: str):" in sg
+    assert "def get_signup_gift_delay_minutes(self) -> int:" in (ROOT / "db/system.py").read_text(encoding="utf-8")
+    cd = (ROOT / "config_delivery.py").read_text(encoding="utf-8")
+    assert "def delivery_home_markup(" in cd
+    assert 'F.data == "deliv_home"' in handlers_user
+    # Discount edit and wheel prize CRUD endpoints.
+    assert "def update_discount_code_full(self, code_id: int, **fields) -> None:" in (ROOT / "db/orders.py").read_text(encoding="utf-8")
+    assert '"/api/discounts/{code_id}"' in admin_panel
+    assert '"/api/settings/wheel/prizes"' in admin_panel
+    for name in ("test_delivery_home_button.py", "test_discount_edit.py",
+                 "test_panel_user_limit_sync.py", "test_referral_image.py",
+                 "test_service_message_guard.py", "test_signup_gift_delay.py",
+                 "test_wui_send_zip.py"):
         assert (ROOT / "tests" / name).is_file(), f"{name} was not moved into tests/"

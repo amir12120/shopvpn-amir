@@ -191,6 +191,8 @@ jobs:
               "rich_message", "rich_modes", "rich_markdown", "plan_compare",
               # Upstream 10.4.0 batch: premium emoji proxy + diagnostic CLI.
               "premium_emoji", "diag_commission",
+              # Upstream 10.5.0 batch: referral invite image + service-message guard.
+              "referral_image", "service_message_guard",
               # New third-party dependencies from requirements.txt: prove the
               # lean install can actually import them on the target box.
               "telethon", "arabic_reshaper", "bidi", "asyncssh",

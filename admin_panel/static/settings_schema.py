@@ -285,9 +285,7 @@ SALES_SETTINGS_STATIC_CARDS = [
         "load_url": "/api/settings/wheel", "submit_url": "/api/settings/wheel",
         "fields": [
             {"key": "enabled", "label": "فعال", "type": "bool"},
-            {"key": "win_percent", "label": "درصد برد", "type": "number"},
-            {"key": "prizes", "label": "جوایز (٪ تخفیف، با کاما جدا کن)", "type": "number_list"},
-            {"key": "code_expiry_hours", "label": "اعتبار کد (ساعت)", "type": "number"},
+            {"key": "expiry_hours", "label": "اعتبار کد (ساعت)", "type": "number"},
             {"key": "cooldown_hours", "label": "فاصله‌ی بین دو چرخش (ساعت)", "type": "number"},
         ],
     },

@@ -50,6 +50,8 @@
  ],
  "mini_only": [
   "dsub_brand",
+  "dsub_custom_btn_title",
+  "dsub_custom_btn_url",
   "dsub_footer_text",
   "dsub_logo_url",
   "dsub_notice",

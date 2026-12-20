@@ -3648,3 +3648,44 @@ EXTRA_DYNAMIC_PHRASES += [
     ('\n❌ ناموفق: {x} (جزئیات در لاگ)', '\n❌ Failed: {x} (details in the log)'),
     ('🧹 پنل «{x}»\n\n{x} اکانت منقضی (📦 سرویس: {x} | 🧪 تست: {x}) هم از روی پنل VPN و هم از ربات حذف می\u200cشود.\nفقط اکانت\u200cهایی که از طریق ربات ساخته شده\u200cاند؛ اکانت\u200cهای ساخته\u200cشده مستقیم روی پنل دست نمی\u200cخورند. اکانت\u200cهای نامحدود، شروع\u200cنشده (On-hold) و دارای تمدید خودکار هم حذف نمی\u200cشوند.\nاین کار غیرقابل بازگشت است. مطمئنید؟', '🧹 Panel «{x}»\n\n{x} expired accounts (📦 services: {x} | 🧪 tests: {x}) will be deleted from both the VPN panel and the bot. Only accounts created through the bot; accounts created directly on the panel are left alone. Unlimited, not-started (on-hold) and auto-renew accounts are not deleted either.\nThis cannot be undone. Are you sure?'),
 ]
+
+
+# 4.51.0 sync: referral invite image, per-panel buy/renew/single/zip flags,
+# signup-gift delay units, discount edit, wheel prize CRUD, wallet-choice,
+# delivery home button, product delivery delay.
+EXTRA_PHRASES.update({
+    '✅ تصویر پیام دعوت ذخیره شد.': "✅ Invite message image saved.",
+    'چه مدت بعد از عضویت (بدون خرید)، هدیه اعطا شود؟\n\n• 0 یا «فوری» = بلافاصله بعد از عضویت\n• 30m = ۳۰ دقیقه\n• 2h = ۲ ساعت\n• 3d = ۳ روز (عدد بدون واحد هم یعنی روز)\n• ترکیبی هم می\u200cشود: 1d 12h\n\nمقدار را وارد کنید:': "How long after joining (without a purchase) should the gift be given?\n\n• 0 or \"now\" = immediately after joining\n• 30m = 30 minutes\n• 2h = 2 hours\n• 3d = 3 days (a number without a unit also means days)\n• Combined values work too: 1d 12h\n\nSend the value:",
+    'هدیه از این پس بلافاصله بعد از عضویت (بدون خرید) داده می\u200cشود.': "From now on the gift is given immediately after joining (without a purchase).",
+    'فرمت نامعتبر است. مثال: 0 (بلافاصله) | 30m | 2h | 3d | 1d 12h': "Invalid format. Example: 0 (immediate) | 30m | 2h | 3d | 1d 12h",
+    '⛔️ خرید جدید این محصول در حال حاضر غیرفعال است.': "⛔️ New purchases of this product are currently disabled.",
+    '⛔️ خرید جدید این پلن در حال حاضر غیرفعال است.': "⛔️ New purchases of this plan are currently disabled.",
+    '⛔️ خرید جدید روی این پنل در حال حاضر غیرفعال است.': "⛔️ New purchases on this panel are currently disabled.",
+    'این قابلیت برای پنل این سرویس غیرفعال است.': "This feature is disabled for the panel of this service.",
+    '⛔️ تمدید سرویس\u200cهای این پنل در حال حاضر غیرفعال است.': "⛔️ Renewal of services on this panel is currently disabled.",
+    '⛔️ کانفیگ تکی برای پنل این سرویس غیرفعال است.': "⛔️ Single config is disabled for the panel of this service.",
+    '🏠 بازگشت به صفحه اصلی': "🏠 Back to the main page",
+    '🖼 تصویر پیام دعوت': "🖼 Invite message image",
+    '📤 آپلود/تغییر تصویر': "📤 Upload/change image",
+    '⏱ تغییر زمان هدیه (روز / ساعت / دقیقه)': "⏱ Change gift delay (days / hours / minutes)",
+    '⚡ هدیه بلافاصله بعد از عضویت': "⚡ Gift immediately after joining",
+    '🗑 حذف تصویر': "🗑 Remove image",
+    'تأخیر ارسال متن باید عددی بین ۰ تا ۶۰ ثانیه باشد.': "The delivery text delay must be a number between 0 and 60 seconds.",
+    'جایزه پیدا نشد.': "Prize not found.",
+    'درصد تخفیف باید عددی بین 1 تا 100 باشد.': "The discount percent must be a number between 1 and 100.",
+    'نام جایزه الزامی است.': "The prize name is required.",
+    'پیشوند باید فقط شامل حروف/عدد انگلیسی باشد.': "The prefix must contain only English letters and digits.",
+    'حجم و مدت باید عدد صحیح مثبت باشند.': "Volume and duration must be positive integers.",
+    'تمدید سرویس\u200cهای این پنل در حال حاضر غیرفعال است.': "Renewal of services on this panel is currently disabled.",
+    'خرید جدید روی این پنل در حال حاضر غیرفعال است.': "New purchases on this panel are currently disabled.",
+    'خرید جدید این محصول در حال حاضر غیرفعال است.': "New purchases of this product are currently disabled.",
+})
+
+EXTRA_DYNAMIC_PHRASES += [
+    ('✅ هدیه\u200cی عضویت {x} اعطا می\u200cشود.', '✅ The signup gift is given {x}.'),
+    ('مبلغ: {x} تومان | {x}', 'Amount: {x} toman | {x}'),
+    ('🛒 خرید جدید: {x}', '🛒 New purchases: {x}'),
+    ('🔄 تمدید: {x}', '🔄 Renewal: {x}'),
+    ('📋 کانفیگ تکی: {x}', '📋 Single config: {x}'),
+    ('📦 ارسال فایل ZIP: {x}', '📦 Send ZIP file: {x}'),
+]
