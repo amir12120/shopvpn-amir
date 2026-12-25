@@ -164,6 +164,7 @@ class WUISubscriptionTargetTests(unittest.IsolatedAsyncioTestCase):
 if __name__ == "__main__":
     unittest.main()
 
+@unittest.skipUnless(HAVE_SUB_SERVER, "sub_server dependencies are not installed")
 class WUIMultiUserSubscriptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_create_user_fetches_and_returns_one_subscription_per_user(self):
         class FakeWUI(WUIProvider):
