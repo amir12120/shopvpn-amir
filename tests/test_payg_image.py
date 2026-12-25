@@ -10,10 +10,12 @@ except ImportError:
 try:
     import aiogram  # noqa: F401
 except ImportError:
-    for name in ("aiogram", "aiogram.filters", "aiogram.types", "aiogram.exceptions", "aiogram.fsm",
-                 "aiogram.fsm.context", "aiogram.fsm.state", "aiogram.client", "aiogram.client.default",
-                 "aiogram.enums", "aiogram.utils", "aiogram.utils.keyboard"):
-        sys.modules[name] = MagicMock()
+    # The lean CI job has no aiogram; use the fork's package-shaped stub so
+    # `from aiogram.methods import ...` keeps working for later test modules.
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _aiogram_stub import install as _install_aiogram_stub
+    _install_aiogram_stub()
 
 import payg
 from test_bulk_batches import make_db
