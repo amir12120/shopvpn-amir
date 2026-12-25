@@ -21,6 +21,9 @@
 """
 
 import asyncio
+import zipfile
+import re
+import io
 import json
 import logging
 import os
@@ -38,6 +41,7 @@ from starlette.routing import Route
 
 import dedicated_sub as ds
 import panel_resync
+from panel_providers.wui_provider import classify_profile
 from panel_providers import get_provider
 from panel_providers.base import build_connector
 from config import DB_PATH, OWNER_ID
@@ -337,8 +341,52 @@ _WUI_TTL = 30
 _wui_cache: Dict[tuple, tuple] = {}
 
 
+def _is_user_link(cc) -> bool:
+    return isinstance(cc, dict) and bool(cc.get("is_user_link"))
+
+
+async def _user_link_bundle(cc, ttl: float) -> Optional[dict]:
+    """فایل‌های لینک اختصاصی یک کاربر W-UI، فقط از پاسخ همان لینک (نه کل حساب)."""
+    try:
+        up = await cache.get(cc["subscription_url"], PAGE_UA, ttl, fetcher=_config_fetcher(cc))
+    except Exception as exc:
+        log.warning("wui user link failed cc=%s: %s", cc["id"], type(exc).__name__)
+        return None
+    body = up.body or b""
+    if up.status != 200 or not body or ds.extract_uris(body):
+        return None
+    items = []
+    if body.startswith(b"PK"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(body)) as archive:
+                for info in archive.infolist()[:50]:
+                    if not info.is_dir() and info.file_size <= 1024 * 1024:
+                        items.append((info.filename.rsplit("/", 1)[-1], archive.read(info).decode("utf-8", "replace")))
+        except (zipfile.BadZipFile, RuntimeError, OSError):
+            return None
+    else:
+        items.append((f"{cc['username']}-{cc['user_no']}", body.decode("utf-8", "replace")))
+    wg, ovpn = [], []
+    for name, text in items:
+        kind = classify_profile(name, text)
+        if kind not in _WUI_LABELS:
+            continue
+        name = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
+        if "." not in name:
+            name += ".ovpn" if kind == "openvpn" else ".conf"
+        target = ovpn if kind == "openvpn" else wg
+        target.append({"index": len(target) + 1, "remark": f"{name.rsplit('.', 1)[0]} ({_WUI_LABELS[kind]})",
+                       "filename": name, "profile": text})
+    if not wg and not ovpn:
+        return None
+    return {"wg": wg, "ovpn": ovpn, "vpn": [], "info": ds.parse_userinfo(up.headers.get("subscription-userinfo")),
+            "live": True}
+
+
 async def _wui_server(cc):
     """ردیف پنل این سرویس اگر W-UI باشد، وگرنه None."""
+    if _is_user_link(cc):
+        return None
     try:
         server = await asyncio.to_thread(panel_resync._server_for, db, cc)
     except Exception:
@@ -355,6 +403,8 @@ def _merge_files(base: List[dict], extra: List[dict]) -> List[dict]:
 
 async def _wui_bundle(cc, ttl: float = _WUI_TTL) -> Optional[dict]:
     """فایل‌های WireGuard/AmneziaWG/OpenVPN و مصرف یک سرویس W-UI؛ None یعنی سرویس W-UI نیست."""
+    if _is_user_link(cc):
+        return await _user_link_bundle(cc, ttl)
     server = await _wui_server(cc)
     if server is None:
         return None
@@ -467,9 +517,10 @@ async def _dns_bundle(cc, ttl: float = _WUI_TTL) -> Optional[dict]:
         log.warning("dns bundle failed cc=%s: %s", cid, type(exc).__name__)
         if hit and now - hit[0] < STALE_MAX_AGE:
             return hit[1]
-        return {"servers": [], "ips": [], "max_ips": 0, "wg": [], "info": {}, "live": False}
-    for pos, item in enumerate(bundle["wg"], start=1):
-        item["index"] = pos
+        return {"servers": [], "ips": [], "max_ips": 0, "wg": [], "ovpn": [], "info": {}, "live": False}
+    for files in (bundle["wg"], bundle.setdefault("ovpn", [])):
+        for pos, item in enumerate(files, start=1):
+            item["index"] = pos
     if len(_dns_cache) > 2000:
         _dns_cache.clear()
     _dns_cache[key] = (now, bundle)
@@ -502,7 +553,8 @@ async def _dns_page(request: Request, cc, dns: dict, settings, brand: str, page_
     uris = list(await asyncio.to_thread(ds.ssh_uris_for_config, db, cc["id"], cc))
     uris.extend(await _linked_panel_uris(cc, {}, PAGE_UA, ttl))
     data = ds.build_page_data(cc, info, uris, settings, brand, page_url or str(request.url).split("?")[0],
-                              series, wg=wg, dns=dns, panels=await _page_panels(cc, request))
+                              series, wg=wg, dns=dns, panels=await _page_panels(cc, request),
+                              ovpn=_merge_files(await asyncio.to_thread(ds.ovpn_files_for_config, db, cc["id"], cc), dns["ovpn"]))
     data["live"] = bool(dns.get("live"))
     await _log(cc["id"], request, "page", 200, settings)
     return render_page(data, f"{brand} · اشتراک {ds.service_name(cc)}".strip(" ·"), settings)
@@ -511,7 +563,10 @@ async def _dns_page(request: Request, cc, dns: dict, settings, brand: str, page_
 async def _ovpn_files(cc) -> List[dict]:
     base = await asyncio.to_thread(ds.ovpn_files_for_config, db, cc["id"], cc)
     wui = await _wui_bundle(cc)
-    return _merge_files(base, wui["ovpn"]) if wui else base
+    if wui:
+        return _merge_files(base, wui["ovpn"])
+    dns = await _dns_bundle(cc)
+    return _merge_files(base, dns["ovpn"]) if dns else base
 
 
 async def _wui_page(request: Request, cc, wui: dict, settings, brand: str, page_url: str, ttl: float) -> Response:
@@ -549,6 +604,8 @@ async def _log(config_id, request: Request, kind: str, status: int, settings: Di
 
 
 async def _snapshot_usage(cc, headers: Dict[str, str]):
+    if _is_user_link(cc):
+        return
     if ds.is_scoped(cc):
         return
     info = ds.parse_userinfo({k.lower(): v for k, v in headers.items()}.get("subscription-userinfo"))

@@ -41,7 +41,7 @@ from aiogram.types import BufferedInputFile, CopyTextButton, InlineKeyboardButto
 import config
 from i18n import tr
 from jalali import to_jalali_str
-from sub_info import fetch_individual_links, fetch_sub_info, _CONFIG_SCHEMES
+from sub_info import fetch_individual_links, fetch_sub_info, _CONFIG_SCHEMES, panel_sub_info
 from notification_i18n import localized, user_language
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -311,6 +311,39 @@ async def _send_individual_configs(bot: Bot, user_tg_id: int, links: list, db=No
                 await bot.send_message(user_tg_id, localized(part, db, user_tg_id))
             except Exception:
                 pass
+
+
+_USER_ORDINALS = ("اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم")
+
+
+def user_links_messages(links: list, L=None) -> list:
+    """لینک همه‌ی کاربران در یک پیام (در صورت عبور از سقف تلگرام، چند پیام)."""
+    L = L or (lambda t: t)
+    messages, chunk = [], ""
+    for number, link in enumerate(links, start=1):
+        label = _USER_ORDINALS[number - 1] if number <= len(_USER_ORDINALS) else str(number)
+        piece = f"👤 {L('کاربر ' + label)}:\n<code>{_h(link)}</code>\n\n"
+        if chunk and len(chunk) + len(piece) > 3800:
+            messages.append(chunk.rstrip())
+            chunk = ""
+        chunk += piece
+    if chunk:
+        messages.append(chunk.rstrip())
+    return messages
+
+
+def grouped_user_links(db, links: list, user_tg_id: int = None):
+    """اگر همه‌ی لینک‌ها لینک کاربرانِ W-UI باشند، پیام‌های تجمیعی؛ وگرنه None."""
+    if db is None or len(links) < 2 or not _delivery_flags(db)[0]:
+        return None
+    try:
+        if not all(db.ds_user_link_by_upstream(link) is not None for link in links):
+            return None
+        shown = [dedicated_sub.dedicated_link_for_upstream(db, link) for link in links]
+    except Exception:
+        logger.warning("ساخت پیام تجمیعی لینک کاربران ناموفق بود.", exc_info=True)
+        return None
+    return user_links_messages(shown, lambda t: localized(t, db, user_tg_id))
 
 
 def _delivery_flags(db) -> tuple:
@@ -599,6 +632,10 @@ def build_delivery_message(svc: dict, idx: int, total: int, sub_link_on: bool,
         ("🔋", "حجم سرویس", L(svc["volume"]) if svc.get("volume") else None),
         ("⏰", "مدت سرویس", L(svc["duration"]) if svc.get("duration") else None),
     ]
+    if svc.get("show_used"):
+        rows.append(("📉", "حجم مصرف‌شده", _format_used(svc.get("used_bytes")) if svc.get("used_bytes") else "0"))
+        if svc.get("expire_ts"):
+            rows.append(("📅", "تاریخ انقضا", to_jalali_str(datetime.fromtimestamp(int(svc["expire_ts"])))))
     info_lines = [f"{emoji} {L(label)}: {_h(value)}" for emoji, label, value in rows if value]
     info_block = f"<blockquote><b>{L('اطلاعات سرویس')}</b>\n" + "\n".join(info_lines) + "</blockquote>"
 
@@ -649,6 +686,13 @@ async def prepare_delivery(link: str, product_name: str, idx: int, total: int,
     else:
         L = lambda t: t
     svc = await collect_service_info(link, product_name)
+    if db is not None and svc["is_sub"]:
+        info = await panel_sub_info(db, link)
+        if info:
+            total_bytes, used_bytes = int(info.get("total") or 0), int(info.get("upload") or 0) + int(info.get("download") or 0)
+            svc.update({"volume": _format_volume(total_bytes), "duration": _format_duration(info.get("expire")),
+                        "total_bytes": total_bytes, "used_bytes": used_bytes, "expire_ts": info.get("expire"),
+                        "show_used": True})
     alternates = []
     if db is not None and svc["is_sub"]:
         # ساب اختصاصی: به‌جای آدرس پنل، لینک روی دامنه‌ی خودِ فروشگاه نمایش داده می‌شود
@@ -671,7 +715,8 @@ async def prepare_delivery(link: str, product_name: str, idx: int, total: int,
             if svc.get("is_sub"):
                 try:
                     raw_link = await asyncio.to_thread(dedicated_sub.upstream_for_link, db, link)
-                    cc = await asyncio.to_thread(db.ds_find_config_by_sub_url, raw_link)
+                    cc = (await asyncio.to_thread(db.ds_find_config_by_sub_url, raw_link)
+                          or await asyncio.to_thread(db.ds_user_link_by_upstream, raw_link))
                     if cc is not None:
                         username = str(cc["username"] or "")
                 except Exception:
@@ -725,7 +770,8 @@ def _service_identity(db, link: str, svc: dict) -> tuple:
     if not svc.get("is_sub"):
         return "", None
     try:
-        cc = db.ds_find_config_by_sub_url(dedicated_sub.upstream_for_link(db, link))
+        upstream = dedicated_sub.upstream_for_link(db, link)
+        cc = db.ds_find_config_by_sub_url(upstream) or db.ds_user_link_by_upstream(upstream)
     except Exception:
         return "", None
     if cc is None:
@@ -977,7 +1023,12 @@ async def deliver_config_to_user(
     if db is not None and order_id and not is_test:
         await _send_product_extras(bot, user_tg_id, db, order_id, product_name)
 
-    for idx, link in enumerate(links, start=1):
+    grouped = await asyncio.to_thread(grouped_user_links, db, links, user_tg_id)
+    for i, text in enumerate(grouped or []):
+        await _send_html(bot, user_tg_id, text,
+                         reply_markup=delivery_home_markup(db, user_tg_id) if i == len(grouped) - 1 else None)
+
+    for idx, link in enumerate([] if grouped else links, start=1):
         rich_out = {} if (db is not None and rich_message.rich_allowed(db, user_tg_id)) else None
         caption, extras = await prepare_delivery(link, product_name, idx, total, db=db, user_tg_id=user_tg_id, header_text=header_text, panel_type=delivery_panel_type, rich_out=rich_out)
 
@@ -1043,6 +1094,9 @@ async def deliver_config_to_user(
 
     if db is not None and not is_test:
         await notify_delivered_subscription(bot.token, db, user_tg_id, product_name, links, final_price, order_id)
+
+    for owner_link in await asyncio.to_thread(delivery_extras.owner_links_for_files, db, order_id, links):
+        await _send_vpn_files(bot, user_tg_id, owner_link, db)
 
     if final_price is not None:
         await bot.send_message(user_tg_id, localized(build_summary_text(final_price, total), db, user_tg_id))

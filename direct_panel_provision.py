@@ -117,6 +117,16 @@ def _order_config_name(order) -> str:
     return str(value or "")
 
 
+def delivery_links(results) -> list:
+    """لینک‌های تحویلی خرید؛ برای سرویس چندکاربره لینک مستقل هر کاربر جای لینک مالک را می‌گیرد."""
+    links = []
+    for item in results:
+        individual = item.get("user_subscription_urls") or []
+        # حتی یک لینک اختصاصی هم باید بر لینک اشتراک مالک اولویت داشته باشد.
+        links.extend(individual if individual else [item["subscription_url"]])
+    return links
+
+
 async def provision_direct(db, product, quantity: int = 1, user_id: int = None, order_id: int = None) -> list:
     """محصول باید provision_server_id معتبر داشته باشد. برای هر واحد یک کاربر واقعی
     روی همان پنل ساخته می‌شود. برمی‌گرداند: لیستی از
@@ -132,6 +142,11 @@ async def provision_direct(db, product, quantity: int = 1, user_id: int = None, 
         ssh_node_id = product["provision_ssh_node_id"]
     except (KeyError, IndexError):
         pass
+    # نماینده VIP: محصولِ وصل به پنل هم باید از اعتبار حجمی او کم شود.
+    from reseller_auto_provision import credit_owner_id
+    owner_id = credit_owner_id(db)
+    if owner_id:
+        return await _provision_from_reseller_credit(db, product, owner_id, quantity, user_id, order_id)
     targets = db.product_target_counts(product)
     if (len(targets["panels"]) + len(targets["ssh"]) > 1
             or (ssh_node_id and len(_product_ssh_protocols(product)) > 1)):
@@ -150,6 +165,28 @@ async def provision_direct(db, product, quantity: int = 1, user_id: int = None, 
     if ssh_node_id:
         return await provision_ssh_direct(db, product, quantity=quantity, user_id=user_id, order_id=order_id)
     return await _provision_vpn(db, product, quantity=quantity, user_id=user_id, order_id=order_id)
+
+
+async def _provision_from_reseller_credit(db, product, owner_id, quantity, user_id, order_id) -> list:
+    import json
+    import reseller_auto_provision as rap
+    targets = db.product_target_counts(product)
+    if targets["ssh"] or len(targets["panels"]) > 1:
+        raise ProvisionError("نمایندگی VIP امکان ساخت محصول SSH یا چندپنلی را ندارد.")
+    item = dict(product)
+    # شناسه‌ی پنل محصول مربوط به دیتابیس محلی است؛ مسیر اعتباری پنل نماینده را از بات اصلی می‌خواند.
+    item["provision_server_id"] = None
+    panel = rap.Database(rap.MAIN_DB_PATH).get_reseller_panel(owner_id)
+    try:
+        cfg = json.loads(item.get("provision_target_config") or "null")
+    except (TypeError, ValueError):
+        cfg = None
+    if isinstance(cfg, dict) and panel:
+        item["provision_target_config"] = json.dumps(dict(cfg, panel_server_id=int(panel["id"])))
+    try:
+        return await rap.provision_auto_config(db, item, quantity, user_id=user_id, order_id=order_id)
+    except rap.ProvisionError as e:
+        raise ProvisionError(str(e)) from e
 
 
 async def _provision_vpn(db, product, quantity: int = 1, user_id: int = None, order_id: int = None,
@@ -257,6 +294,10 @@ async def _provision_vpn(db, product, quantity: int = 1, user_id: int = None, or
                 "username": result.username,
                 "panel_server_id": int(server_id),
                 "subscription_url": result.subscription_url,
+                "user_subscription_urls": [
+                    item.get("subscription_url") for item in ((result.raw or {}).get("user_subscriptions") or [])
+                    if isinstance(item, dict) and item.get("subscription_url")
+                ],
                 "volume_gb": volume_gb,
                 "duration_days": duration_days,
                 "user_limit": extra_kwargs.get("user_limit"),
@@ -276,6 +317,11 @@ async def _provision_vpn(db, product, quantity: int = 1, user_id: int = None, or
                     user_limit=item.get("user_limit"), start_on_first_use=first_use,
                     panel_target_config=(effective_product["provision_target_config"] if "provision_target_config" in effective_product.keys() else None),
                 )
+                with db._get_conn() as conn:
+                    conn.execute("UPDATE custom_configs SET source_product_id=? WHERE id=?",
+                                 (int(product["id"]), item["custom_config_id"]))
+                if not shared_pool:
+                    db.ds_sync_user_links(item["custom_config_id"], item.get("user_subscription_urls") or [])
             except Exception:
                 # مسیر خودِ ساخت روی پنل قبلاً موفق شده (والا اصلاً به این بلوک
                 # نمی‌رسیدیم)؛ اینجا فقط ثبت محلی سرویس است، پس raise نمی‌کنیم
@@ -358,6 +404,7 @@ async def _provision_combined(db, product, quantity: int = 1, user_id: int = Non
 
     for item in vpn_items:
         item["quota_pool_id"] = int(pool_id)
+        item.pop("user_subscription_urls", None)
     return vpn_items
 
 
@@ -508,6 +555,7 @@ async def _provision_multi_unit(db, product, panel_ids, node_ids, user_id, order
                 entry["node_subscription_id"] = int(node_sub_id)
         return ssh_items, rollback
     primary = dict(vpn_items[0])
+    primary.pop("user_subscription_urls", None)
     primary["quota_pool_id"] = int(pool_id)
     return [primary], rollback
 
@@ -528,6 +576,29 @@ def _product_ssh_protocols(product) -> list:
 def _product_ssh_protocol(product) -> str:
     """پروتکل اصلی (اولین)؛ برای مسیرهای تک‌پروتکلی (SSH تنها / ترکیبی VPN+SSH)."""
     return _product_ssh_protocols(product)[0]
+
+
+async def _provision_node_units(db, product, quantity, user_id, order_id, **options) -> list:
+    """هر واحد محصول تک‌نودی لینک اشتراک و سهمیه‌ی مستقل خودش را می‌گیرد؛ همه‌یا‌هیچ."""
+    output = []
+    try:
+        for _ in range(quantity):
+            output.extend(await provision_ssh_direct(db, product, 1, user_id, order_id, **options))
+    except Exception:
+        from ssh_providers import get_ssh_provider
+        from quota_reconciler import _env_secret_resolver
+        nodes = {int(n["id"]): n for n in db.list_ssh_nodes()}
+        for item in output:
+            try:
+                provider = get_ssh_provider(nodes[item["node_id"]], secret_resolver=_env_secret_resolver)
+                await provider.delete_account(item["account_id"])
+            except Exception:
+                logger.exception("node units rollback failed for %s", item["account_id"])
+            with db._get_conn() as conn:
+                conn.execute("DELETE FROM node_subscriptions WHERE id=?", (item["node_subscription_id"],))
+            db.delete_quota_pool(item["quota_pool_id"])
+        raise
+    return output
 
 
 async def provision_ssh_direct(db, product, quantity: int = 1, user_id: int = None, order_id: int = None,
@@ -561,6 +632,9 @@ async def provision_ssh_direct(db, product, quantity: int = 1, user_id: int = No
     if first_use is None:
         first_use = pool_first_use(db, product, [product["provision_server_id"]] if product["provision_server_id"] else [])
     first_use = bool(first_use and duration_days)
+    if quantity > 1 and create_node_subscription and node_subscription_id is None and pool_id is None:
+        return await _provision_node_units(db, product, quantity, user_id, order_id, allow_openvpn=allow_openvpn,
+                                           node_id=node_id, protocol=protocol, first_use=first_use)
     # از اولین اتصال: انقضا تا اولین مصرف خالی می‌ماند و quota_reconciler آن را شروع می‌کند.
     expires_at = (datetime.now(timezone.utc) + timedelta(days=duration_days)).isoformat() if duration_days and not first_use else None
 

@@ -63,6 +63,7 @@ import renewal_log
 import renewal_rules
 from temp_messages import schedule_message_autodelete
 from force_join import is_channel_member, missing_channels, join_text, CHECK_CALLBACK, TERMS_ACCEPT_CALLBACK, terms_keyboard, _join_keyboard
+from config_delivery import user_links_messages
 from sub_info import fetch_sub_info, format_sub_info_fa, fetch_individual_links
 from jalali import to_jalali_str
 from stock_alerts import check_and_notify_low_stock
@@ -83,7 +84,7 @@ import tutorial_hub
 from panel_providers import get_provider, PanelError, PanelUsernameTakenError
 import leak_index
 from reseller_auto_provision import provision_auto_config, provision_test_config, provision_reseller_fixed_product, is_volume_credit_bot, ProvisionError
-from direct_panel_provision import provision_direct, planned_usernames, ProvisionError as DirectProvisionError
+from direct_panel_provision import delivery_links, provision_direct, planned_usernames, ProvisionError as DirectProvisionError
 from test_config_provision import provision_test_plan, format_plan_amount, ProvisionError as TestPlanProvisionError
 from notification_i18n import send_telegram
 from i18n import get_language, set_language, reset_language, language_label, normalize_language, is_language_enabled, tr, language_scope
@@ -1580,7 +1581,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                     pass
                 return
             try:
-                links_text = "\n".join(f"🔗 {r['subscription_url']}" for r in prov_results)
+                links_text = "\n".join(f"🔗 {link}" for link in delivery_links(prov_results))
                 await bot.send_message(
                     referrer_id,
                     db.get_text(
@@ -2578,7 +2579,11 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         else:
             await state.update_data(skip_wallet=False)
         
-        await _buy_start(call, state, bot, product_id, quantity)
+        data = await state.get_data()
+        config_name = None
+        if (data.get("wallet_choice_product_id"), data.get("wallet_choice_quantity")) == (product_id, quantity):
+            config_name = data.get("wallet_choice_config_name")
+        await _buy_start(call, state, bot, product_id, quantity, config_name=config_name)
 
     @router.callback_query(F.data.startswith("buy_start:"))
     async def cb_buy_start(call: CallbackQuery, state: FSMContext, bot: Bot):
@@ -2605,7 +2610,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                 await call.answer()
                 return
             (await asyncio.to_thread(db.approve_order_auto, order_id))
-            links = [r["subscription_url"] for r in prov_results]
+            links = delivery_links(prov_results)
         else:
             results = (await asyncio.to_thread(db.take_unused_configs, product_id, call.from_user.id, quantity))
             if not results:
@@ -2725,8 +2730,10 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         price_after_code = max(total_price - discount_amount, 0)
         
         # بررسی انتخاب کاربر: استفاده از کیف پول یا نه
-        skip_wallet = data.get("skip_wallet", False)
-        if not skip_wallet and wallet_allowed and price_after_code > 0:
+        skip_wallet = data.get("skip_wallet")
+        if skip_wallet is not None:
+            await state.update_data(skip_wallet=None)
+        if skip_wallet is None and wallet_allowed and price_after_code > 0:
             wallet_status = await asyncio.to_thread(db.get_wallet_status, call.from_user.id)
             balance = wallet_status["balance"]
             if balance > 0:
@@ -2877,7 +2884,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                 pass
 
     @router.callback_query(F.data.startswith("wallet_choice_custom:"))
-    async def cb_wallet_choice_custom(call: CallbackQuery, state: FSMContext):
+    async def cb_wallet_choice_custom(call: CallbackQuery, state: FSMContext, bot: Bot):
         """انتخاب کاربر برای کانفیگ سفارشی: استفاده از کیف پول یا نه"""
         choice = call.data.split(":")[1]  # 'use' or 'skip'
         data = await state.get_data()
@@ -2889,7 +2896,8 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             await state.update_data(skip_wallet=False)
         
         await call.answer()
-        await _custom_config_finalize_order(call.message, state, duration_days)
+        message = call.message.model_copy(update={"from_user": call.from_user}).as_(bot)
+        await _custom_config_finalize_order(message, state, duration_days)
 
     @router.callback_query(F.data == "custom_config_random_username", BuyFlow.waiting_config_name)
     async def cb_buy_random_config_name(call: CallbackQuery, state: FSMContext, bot: Bot):
@@ -3628,7 +3636,9 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             if not db.panel_has_capacity(server_row["id"], 1):
                 raise RuntimeError("ظرفیت پنل در همین لحظه تکمیل شد.")
             provider = get_provider(server_row)
-            result = await provider.create_user(username, volume_gb, duration_days)
+            from reseller_auto_provision import reseller_volume_charge
+            with reseller_volume_charge(db, volume_gb, f"کانفیگ شخصی «{username}»"):
+                result = await provider.create_user(username, volume_gb, duration_days)
         except PanelUsernameTakenError:
             (await asyncio.to_thread(db.reject_order, order_id))
             await message.answer(db.get_text('handlers_user.auto_2bb7a76d', '❌ این نام کاربری تکراری است، یک نام دیگر انتخاب کنید.\nمبلغ به کیف پول بازگردانده شد.'))
@@ -3685,8 +3695,10 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         wallet_allowed = allowed_methods is None or "wallet" in allowed_methods
         
         # بررسی انتخاب کاربر: استفاده از کیف پول یا نه
-        skip_wallet = data.get("skip_wallet", False)
-        if not skip_wallet and wallet_allowed and price > 0:
+        skip_wallet = data.get("skip_wallet")
+        if skip_wallet is not None:
+            await state.update_data(skip_wallet=None)
+        if skip_wallet is None and wallet_allowed and price > 0:
             wallet_status = await asyncio.to_thread(db.get_wallet_status, message.from_user.id)
             balance = wallet_status["balance"]
             if balance > 0:
@@ -5273,7 +5285,37 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             "can_add_users": ul.service_upgrade_info(db, cc) is not None,
             "is_payg": bool(item.get("payg")),
             "can_renew": not db.custom_config_renew_blocked(cc),
+            "user_links_cb": f"svc_ulinks:{item['cb_id']}" if _has_user_links(cc) else None,
         }
+
+    def _has_user_links(cc) -> bool:
+        if int(cc["user_limit"] or 0) <= 1 or not cc["panel_server_id"]:
+            return False
+        server = db.get_panel_server(cc["panel_server_id"])
+        return bool(server and server["panel_type"] == "wui")
+
+    async def _send_user_links(message: Message, subscriptions: list, config_id: int) -> None:
+        urls = [item["subscription_url"] for item in subscriptions]
+        await asyncio.to_thread(db.ds_sync_user_links, config_id, urls)
+        links = [await asyncio.to_thread(dedicated_sub.dedicated_link_for_upstream, db, url) for url in urls]
+        for text in user_links_messages(links):
+            await message.answer(text, parse_mode="HTML")
+
+    @router.callback_query(F.data.startswith("svc_ulinks:"))
+    async def cb_service_user_links(call: CallbackQuery):
+        item = _find_my_orders_item(call.from_user.id, call.data.split(":", 1)[1])
+        if not item or item["kind"] != "custom" or not _has_user_links(item["custom"]):
+            await call.answer(tr("این مورد یافت نشد."), show_alert=True)
+            return
+        await call.answer()
+        cc = item["custom"]
+        try:
+            server = await asyncio.to_thread(db.get_panel_server, cc["panel_server_id"])
+            result = await get_provider(server).get_user(cc["username"])
+        except PanelError as e:
+            await call.message.answer(tr(f"⛔️ دریافت لینک‌ها ناموفق بود: {e}"))
+            return
+        await _send_user_links(call.message, result.raw.get("user_subscriptions") or [], cc["id"])
 
     def _is_test_item(item) -> bool:
         return item["kind"] == "custom" and item["custom"]["source"] == "test"
@@ -6201,6 +6243,8 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         if result.subscription_url:
             (await asyncio.to_thread(db.update_custom_config_subscription_url, cc["id"], result.subscription_url))
         leak_index.schedule_refresh(db, cc["id"])
+        if _has_user_links(cc):
+            await _send_user_links(call.message, (result.raw or {}).get("user_subscriptions") or [], cc["id"])
         (await asyncio.to_thread(db.add_custom_config_history, cc["id"], "cut_access", "دسترسی قطع و لینک جدید صادر شد"))
         item2 = _find_my_orders_item(user_tg_id, cb_id)
         if item2:
@@ -6747,8 +6791,10 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         
         # بررسی انتخاب کاربر: استفاده از کیف پول یا نه
         data = await state.get_data()
-        skip_wallet = data.get("skip_wallet", False)
-        if not skip_wallet and price_after_code > 0:
+        skip_wallet = data.get("skip_wallet")
+        if skip_wallet is not None:
+            await state.update_data(skip_wallet=None)
+        if skip_wallet is None and price_after_code > 0:
             wallet_status = await asyncio.to_thread(db.get_wallet_status, user_tg_id)
             balance = wallet_status["balance"]
             if balance > 0:
@@ -7706,20 +7752,19 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         markup = kb.referral_share_kb(link)
         if full_access_bot and season_logic.enabled(db):
             markup.inline_keyboard.append([InlineKeyboardButton(text=tr("🏆 فصل رقابتی"), callback_data="season_view")])
-        # اگر ادمین تصویر پیام دعوت تعیین کرده باشد: تصویر + لینک رفرال همین کاربر در یک پیام (قابل‌فوروارد)
+        # با تصویر دعوت: تصویر، اطلاعات، لینک و دکمه‌ی اشتراک‌گذاری همگی در یک پیام
+        text = "\n".join(lines)
         try:
             import referral_image
             if referral_image.has_image():
                 await message.answer_photo(
                     BufferedInputFile(await asyncio.to_thread(referral_image.read_image), filename="invite.jpg"),
-                    caption=referral_image.build_caption(link),
+                    caption=referral_image.fit_caption(lines, link), reply_markup=markup,
                 )
+                return
         except Exception:
             logger.warning("ارسال تصویر پیام دعوت رفرال ناموفق بود.", exc_info=True)
-        await message.answer(
-            "\n".join(lines),
-            reply_markup=markup,
-        )
+        await message.answer(text, reply_markup=markup)
 
     # -----------------------------------------------------------------------
     # لینک نمایندگی - «لینک اختصاصی داخل بات اصلی» (بند ۳.۱ اسپک)
@@ -10059,10 +10104,20 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             logging.getLogger("handlers_user").exception(
                 "خطای غیرمنتظره در دستیار هوشمند برای کاربر %s.", user.id
             )
-            await report_router.notify(bot, db, "ai", report_router.format_event(
+            ai_event = report_router.format_event(
                 "خطای غیرمنتظره در دستیار هوشمند", [
                     ("کاربر", report_router.user_link(user.id, user.first_name or "", user.username or "")),
-                ], icon="🤖", note="گفتگو به پشتیبانی انسانی ارجاع داده شد؛ لاگ سرور را بررسی کنید."))
+                ], icon="🤖", note="گفتگو به پشتیبانی انسانی ارجاع داده شد؛ لاگ سرور را بررسی کنید.")
+
+            async def _ai_event_to_admins():
+                for admin_id in await asyncio.to_thread(db.list_admins):
+                    try:
+                        await bot.send_message(admin_id, ai_event)
+                    except Exception:
+                        logging.getLogger("handlers_user").warning("ارسال گزارش AI به ادمین %s ناموفق بود.", admin_id)
+                return True
+
+            await report_router.ai_report(bot, db, "ai", ai_event, _ai_event_to_admins)
             result = {
                 "reply": "یه مشکلی پیش اومد؛ پیامت رو برای پشتیبانی انسانی می‌فرستم.",
                 "escalate": True,
@@ -10233,7 +10288,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                     await message.answer(tr(f"⛔️ {e}\nمبلغ کسرشده از کیف پول شما به‌طور کامل بازگردانده شد."))
                     return
                 await asyncio.to_thread(db.approve_order_auto, order_id)
-                links = [r["subscription_url"] for r in prov_results]
+                links = delivery_links(prov_results)
             else:
                 results = await asyncio.to_thread(db.take_unused_configs, product_id, user_id, quantity)
                 if not results:

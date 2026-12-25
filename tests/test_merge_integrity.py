@@ -205,6 +205,10 @@ UPSTREAM_FEATURE_MODULES = (
     # --- upstream 10.5.0: referral invite image, service-message guard ---
     "referral_image.py",
     "service_message_guard.py",
+    # --- upstream 10.6.x: bulk sender queue, product target sync, Doctor DNS limit sync ---
+    "bulk_sender.py",
+    "product_sync.py",
+    "panel_limit_sync.py",
 )
 
 # Upstream keeps re-uploading these with a module-level `from i18n import tr`
@@ -2584,15 +2588,15 @@ def test_delivery_styles_bulk_batches_and_topup_commission_are_wired():
         assert first_reset < put_at, f"{prov_name}: the reset must be sent before the new cap"
 
     pg = (ROOT / "panel_providers/pasarguard_provider.py").read_text(encoding="utf-8")
-    assert "async def _reset_usage_strict(self, session, headers, username: str):" in pg
-    assert ("async def _ensure_reset_applied(self, session, headers, username: str, "
+    assert "async def _reset_usage_strict(self, session, headers, user_path: str):" in pg
+    assert ("async def _ensure_reset_applied(self, session, headers, user_path: str, username: str, "
             "payload: dict, data: dict,\n"
             "                                    used_before: int = 0) -> dict:") in pg
-    pg_reset = "            if reset_usage:\n                await self._reset_usage_strict(session, headers, username)\n"
+    pg_reset = "            if reset_usage:\n                await self._reset_usage_strict(session, headers, user_path)\n"
     assert pg_reset in pg, "pasarguard_provider.py: the strict reset must run before the PUT"
     assert pg.index(pg_reset) < pg.index("async with session.put(", pg.index(pg_reset))
     assert ("data = await self._ensure_reset_applied(\n"
-            "                    session, headers, username, payload, data,\n"
+            "                    session, headers, user_path, username, payload, data,\n"
             "                    used_before=int(current.get(\"used_traffic\") or 0),\n"
             "                )" in pg), "pasarguard_provider.py: the post-renewal reset verification was dropped"
 
@@ -2622,7 +2626,7 @@ def test_referral_image_and_service_message_guard_are_wired():
     assert "referral_image.remove_image" in handlers_admin
     handlers_user = (ROOT / "handlers_user.py").read_text(encoding="utf-8")
     assert "import referral_image" in handlers_user
-    assert "referral_image.build_caption(link)" in handlers_user
+    assert "referral_image.fit_caption(lines, link)" in handlers_user
     assert "adm_referral_image_upload" in (ROOT / "keyboards.py").read_text(encoding="utf-8")
     admin_panel = (ROOT / "admin_panel/server.py").read_text(encoding="utf-8")
     assert '"/api/settings/referral-image"' in admin_panel
@@ -2653,4 +2657,80 @@ def test_referral_image_and_service_message_guard_are_wired():
                  "test_panel_user_limit_sync.py", "test_referral_image.py",
                  "test_service_message_guard.py", "test_signup_gift_delay.py",
                  "test_wui_send_zip.py"):
+        assert (ROOT / "tests" / name).is_file(), f"{name} was not moved into tests/"
+
+
+def test_upstream_10_6_batch_is_wired():
+    """Upstream 10.6.x: bulk sender queue, product target sync, Doctor DNS limit sync,
+    W-UI per-user sub links, AI report target, PasarGuard v5/v6 paths."""
+    # bulk_sender: the queue is used by the broadcast loop and the admin bulk credit.
+    assert "import bulk_sender" in (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "bulk_sender.broadcast(" in (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "import bulk_sender" in (ROOT / "handlers_admin.py").read_text(encoding="utf-8")
+    assert "bulk_sender.deliver(" in (ROOT / "payg.py").read_text(encoding="utf-8")
+    assert "bulk_sender.deliver(" in (ROOT / "renewal_reminders.py").read_text(encoding="utf-8")
+
+    # product_sync: reachable from both web surfaces after a product save.
+    admin_panel = (ROOT / "admin_panel/server.py").read_text(encoding="utf-8")
+    miniapp = (ROOT / "miniapp/server.py").read_text(encoding="utf-8")
+    assert "import product_sync" in admin_panel
+    assert "product_sync.schedule_sync(" in admin_panel
+    assert "import product_sync" in miniapp
+    assert "product_sync.schedule_sync(" in miniapp
+
+    # panel_limit_sync: a real task in the bot manager.
+    bm = (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "from panel_limit_sync import panel_limit_sync_loop" in bm
+    assert "asyncio.create_task(panel_limit_sync_loop(db))" in bm
+    assert "def list_doctordns_configs(" in (ROOT / "db/catalog.py").read_text(encoding="utf-8")
+
+    # W-UI per-user sub links: table + DB helpers + delivery path.
+    base = (ROOT / "db/_base.py").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS sub_user_links" in base
+    dsub_db = (ROOT / "db/dedicated_sub.py").read_text(encoding="utf-8")
+    assert "def ds_sync_user_links(" in dsub_db
+    assert "def ds_user_link_by_upstream(" in dsub_db
+    cd = (ROOT / "config_delivery.py").read_text(encoding="utf-8")
+    assert "def grouped_user_links(" in cd
+    assert "asyncio.to_thread(grouped_user_links, db, links, user_tg_id)" in cd
+    dpp = (ROOT / "direct_panel_provision.py").read_text(encoding="utf-8")
+    assert "def delivery_links(" in dpp
+    assert "ds_sync_user_links(" in dpp
+
+    # AI report target: setting + helper + business chat wiring.
+    rr = (ROOT / "report_router.py").read_text(encoding="utf-8")
+    assert "def ai_reports_to_topic(" in rr
+    assert "async def ai_report(" in rr
+    assert "report_router.ai_report(" in (ROOT / "business_chat.py").read_text(encoding="utf-8")
+
+    # PasarGuard v5/v6: numeric-id user route and RBAC-safe group list.
+    pg = (ROOT / "panel_providers/pasarguard_provider.py").read_text(encoding="utf-8")
+    assert "async def _resolve_user_path(" in pg
+    assert "/api/user/by-id/" in pg
+    assert "/api/groups/simple" in pg
+
+    # Doctor DNS OpenVPN profiles + sub info.
+    dns = (ROOT / "panel_providers/doctordns_provider.py").read_text(encoding="utf-8")
+    assert "def ovpn_profiles(" in dns
+    assert "async def get_ovpn_files(" in dns
+    assert "async def get_sub_info(" in dns
+
+    # Renewal carry-volume policy.
+    assert "def usage_reset_policy(" in (ROOT / "renewal_rules.py").read_text(encoding="utf-8")
+    assert "renewal_rules.usage_reset_policy(" in (ROOT / "renewal_engine.py").read_text(encoding="utf-8")
+
+    # Discount auto-disable bookkeeping.
+    orders = (ROOT / "db/orders.py").read_text(encoding="utf-8")
+    assert "def sync_discount_code_states(" in orders
+    assert "auto_disabled" in base
+
+    # The one-off commission fix script is deliberately not shipped.
+    assert not (ROOT / "fix_old_commissions.py").exists()
+
+    for name in ("test_ai_report_target.py", "test_bugfix_6_13.py", "test_bulk_sender.py",
+                 "test_discount_auto_disable.py", "test_panel_limit_loop.py",
+                 "test_pasarguard_compat.py", "test_payg_image.py", "test_product_sync.py",
+                 "test_renewal_carry_volume_policy.py", "test_sub_button_karing.py",
+                 "test_threexui_renewal_preserve_usage.py", "test_threexui_reset.py",
+                 "test_wui_delivery_links.py", "test_wui_user_dsub.py"):
         assert (ROOT / "tests" / name).is_file(), f"{name} was not moved into tests/"

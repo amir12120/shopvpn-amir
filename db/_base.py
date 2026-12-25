@@ -1802,6 +1802,7 @@ class DatabaseBase:
             self._seed_default_test_config_plan(conn)
             self._seed_wheel_prizes(conn)
             self._seed_default_reseller_tiers(conn)
+            self._backfill_commission_enabled_v1(conn)
 
             # رفع باگ: این فایل دیتابیس ممکن است از یک بات نمایندگیِ حذف‌شده‌ی قبلی
             # باقی مانده باشد (مثلاً ادمین موقع حذف نماینده گزینه‌ی «پاک نشود» را
@@ -2151,6 +2152,7 @@ class DatabaseBase:
             ("discount_codes", "audience", "TEXT DEFAULT 'all'"),
             ("discount_codes", "max_discount_amount", "INTEGER"),
             ("discount_codes", "product_ids", "TEXT"),
+            ("discount_codes", "auto_disabled", "INTEGER DEFAULT 0"),
             ("products", "duration_days", "INTEGER DEFAULT 30"),
             ("users", "test_limit_override", "INTEGER"),
             ("welcome_gift_queue", "result_json", "TEXT"),
@@ -2301,6 +2303,7 @@ class DatabaseBase:
             ("custom_configs", "auto_renew_alert_date", "TEXT"),
             ("custom_configs", "display_name", "TEXT"),
             ("custom_configs", "sub_token", "TEXT"),
+            ("custom_configs", "source_product_id", "INTEGER"),
             ("users", "reseller_panel_id", "INTEGER"),
             # نصب‌های قدیمی‌تر ممکن است جدول reseller_requests را قبل از اضافه‌شدن
             # این ستون‌ها ساخته باشند (چون CREATE TABLE IF NOT EXISTS در آن حالت
@@ -2546,6 +2549,12 @@ class DatabaseBase:
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_configs_sub_token "
             "ON custom_configs(sub_token) WHERE sub_token IS NOT NULL"
         )
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS sub_user_links ("
+            "token TEXT PRIMARY KEY, config_id INTEGER NOT NULL, user_no INTEGER NOT NULL, "
+            "upstream_url TEXT NOT NULL, UNIQUE(config_id, user_no))"
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_user_links_url ON sub_user_links(upstream_url)")
         # پروفایل‌های ساب اختصاصی (چند دامنه، هر کدام با تنظیمات مستقل)؛ ساب مرکزی همان تنظیمات settings است
         conn.execute(
             "CREATE TABLE IF NOT EXISTS dsub_profiles ("

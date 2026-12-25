@@ -8,7 +8,7 @@
 """
 
 import asyncio
-from config_delivery import qr_bytes_with_fallback, build_summary_text, get_post_delivery_media, get_post_delivery_text, prepare_delivery, strip_html, delivery_home_markup_dict
+from config_delivery import qr_bytes_with_fallback, build_summary_text, get_post_delivery_media, get_post_delivery_text, prepare_delivery, grouped_user_links, strip_html, delivery_home_markup_dict
 from admin_panel.telegram_notify import send_message as tg_send, send_photo as tg_send_photo, copy_message as tg_copy_message, send_document_bytes as tg_send_doc, send_sticker as tg_send_sticker
 import delivery_extras
 from config import BOT_TOKEN
@@ -135,7 +135,11 @@ async def deliver_config_to_user_web(
         except Exception:
             pass
 
-    for idx, link in enumerate(links, start=1):
+    grouped = await asyncio.to_thread(grouped_user_links, db, links, user_tg_id)
+    for i, text in enumerate(grouped or []):
+        await _send_html(text, reply_markup=delivery_home_markup_dict(db, user_tg_id) if i == len(grouped) - 1 else None)
+
+    for idx, link in enumerate([] if grouped else links, start=1):
         caption, extras = await prepare_delivery(link, product_name, idx, total, db=db, user_tg_id=user_tg_id, panel_type=delivery_panel_type)
 
         sent = False
@@ -165,6 +169,16 @@ async def deliver_config_to_user_web(
                         await tg_send_doc(bot_token, user_tg_id, f["content"], f["filename"], f["label"][:200])
             except Exception:
                 pass
+
+    for owner_link in await asyncio.to_thread(delivery_extras.owner_links_for_files, db, order_id, links):
+        try:
+            files = await delivery_extras.collect_vpn_files(db, owner_link)
+            if files:
+                await tg_send(bot_token, user_tg_id, "📎 فایل‌های اتصال این سرویس (WireGuard / OpenVPN):")
+                for f in files:
+                    await tg_send_doc(bot_token, user_tg_id, f["content"], f["filename"], f["label"][:200])
+        except Exception:
+            pass
 
     if final_price is not None:
         await tg_send(bot_token, user_tg_id, build_summary_text(final_price, total))

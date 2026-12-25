@@ -459,6 +459,28 @@ class ThreeXUIProvider(BasePanelProvider):
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             raise PanelError(f"خطا در اتصال به پنل (inbound {inbound_id}): {e or 'پاسخی از سرور در زمان مقرر دریافت نشد (timeout)'}") from e
 
+    async def sync_inbounds(self, username: str, wanted: list, remove: list = ()) -> bool:
+        """کلاینت موجود را به inbound های تازه‌ی محصول وصل و از حذف‌شده‌ها جدا می‌کند (UUID و لینک ثابت می‌مانند)."""
+        async with self._session() as session:
+            current = {int(i) for _, i in await self._find_client_all_inbounds(session, username)}
+            resolved = await self._resolve_inbound_ids(session, wanted) if wanted else []
+            changes = (("attach", [i for i in resolved if i not in current]),
+                       ("detach", [i for i in remove if i in current]))
+            changed = False
+            for action, ids in changes:
+                if not ids:
+                    continue
+                try:
+                    async with session.post(f"{self._base_url()}/panel/api/clients/{username}/{action}",
+                                            json={"inboundIds": ids}) as resp:
+                        data = await resp.json() if resp.status < 400 else {}
+                        if resp.status >= 400 or data.get("success") is False:
+                            raise PanelError(data.get("msg") or f"تغییر inbound کاربر ناموفق بود (کد {resp.status}).")
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
+                    raise PanelError(f"خطا در اتصال به پنل: {e or 'timeout'}") from e
+                changed = True
+            return changed
+
     supports_data_limit_sync = True
 
     async def set_data_limit_bytes(self, username: str, limit_bytes: int, reenable: bool = False) -> None:
@@ -474,6 +496,32 @@ class ThreeXUIProvider(BasePanelProvider):
                     updated["enable"] = True
                 await self._post_client_update(session, username, inbound_id, updated, "اعمال سقف حجم")
 
+    async def _reset_traffic(self, session, username: str, inbound_ids: list) -> None:
+        """مسیر API جدید (clients/*)؛ اگر پنل قدیمی ۴۰۴ داد، مسیر inbound-محور."""
+        async def post(path):
+            try:
+                async with session.post(f"{self._base_url()}/panel/api/{path}") as resp:
+                    text = await resp.text()
+                    if resp.status == 404:
+                        return False
+                    if resp.status >= 400:
+                        raise PanelError(f"خطا در ریست مصرف کاربر روی پنل (کد {resp.status}): {text[:300]}")
+                    try:
+                        body = json.loads(text)
+                    except ValueError:
+                        body = None
+                    if isinstance(body, dict) and body.get("success") is False:
+                        raise PanelError(f"خطا در ریست مصرف کاربر روی پنل: {body.get('msg') or ''}")
+                    return True
+            except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+                raise PanelError(f"خطا در ریست مصرف کاربر روی پنل: {e or 'timeout'}") from e
+
+        if await post(f"clients/resetTraffic/{username}"):
+            return
+        for inbound_id in inbound_ids:
+            if not await post(f"inbounds/{inbound_id}/resetClientTraffic/{username}"):
+                raise PanelError("خطا در ریست مصرف کاربر روی پنل (کد 404): مسیر ریست روی این پنل پیدا نشد.")
+
     async def update_user(self, username: str, add_volume_gb: float = 0, add_days: int = 0,
                            reset_usage: bool = False, preserve_remaining: bool = False,
                            unlimited_volume: bool = False,
@@ -487,6 +535,8 @@ class ThreeXUIProvider(BasePanelProvider):
                 used_bytes = 0
         async with self._session() as session:
             matches = await self._find_client_all_inbounds(session, username)
+            if reset_usage:
+                await self._reset_traffic(session, username, [inbound_id for _, inbound_id in matches])
 
             now_ms = int(time.time() * 1000)
             updated_client = None
@@ -529,16 +579,6 @@ class ThreeXUIProvider(BasePanelProvider):
                     session, username, inbound_id, updated_client, "بروزرسانی کاربر",
                 )
 
-                if reset_usage:
-                    try:
-                        async with session.post(
-                            f"{self._base_url()}/panel/api/inbounds/{inbound_id}/resetClientTraffic/{username}"
-                        ) as rresp:
-                            if rresp.status >= 400:
-                                rtext = await rresp.text()
-                                raise PanelError(f"خطا در ریست مصرف کاربر روی پنل (کد {rresp.status}): {rtext[:300]}")
-                    except aiohttp.ClientError as e:
-                        raise PanelError(f"خطا در ریست مصرف کاربر روی پنل: {e}") from e
 
         sub_id = updated_client.get("subId")
         sub_url = f"{sub_base_url.rstrip('/')}/{sub_id}" if (sub_id and sub_base_url) else ""

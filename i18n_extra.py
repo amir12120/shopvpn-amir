@@ -3679,6 +3679,11 @@ EXTRA_PHRASES.update({
     'تمدید سرویس\u200cهای این پنل در حال حاضر غیرفعال است.': "Renewal of services on this panel is currently disabled.",
     'خرید جدید روی این پنل در حال حاضر غیرفعال است.': "New purchases on this panel are currently disabled.",
     'خرید جدید این محصول در حال حاضر غیرفعال است.': "New purchases of this product are currently disabled.",
+    # 4.52.0 sync: upstream 10.6.x (bulk sender, W-UI per-user links, AI report target).
+    'گروه گزارش تنظیم نشده؛ تا آن زمان گزارش\u200cها به چت خصوصی می\u200cروند.': "The report group is not set; until then reports go to the private chat.",
+    '👥 لینک ساب هر کاربر': "👥 Each user's sub link",
+    'ارسال گزارش\u200cها به تاپیک هوش مصنوعی': "Send reports to the AI topic",
+    '⛔️ دریافت لینک\u200cها ناموفق بود: {x}': "⛔️ Fetching the links failed: {x}",
 })
 
 EXTRA_DYNAMIC_PHRASES += [
@@ -3688,4 +3693,5 @@ EXTRA_DYNAMIC_PHRASES += [
     ('🔄 تمدید: {x}', '🔄 Renewal: {x}'),
     ('📋 کانفیگ تکی: {x}', '📋 Single config: {x}'),
     ('📦 ارسال فایل ZIP: {x}', '📦 Send ZIP file: {x}'),
+    ('⛔️ دریافت لینک\u200cها ناموفق بود: {x}', '⛔️ Fetching the links failed: {x}'),
 ]

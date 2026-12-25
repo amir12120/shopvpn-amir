@@ -14,8 +14,11 @@
 """
 
 import logging
+import math
+import os
 import random
 import string
+from contextlib import contextmanager
 
 from config import DB_PATH as MAIN_DB_PATH
 from database import Database
@@ -27,6 +30,40 @@ logger = logging.getLogger(__name__)
 
 class ProvisionError(Exception):
     pass
+
+
+class ResellerCreditError(PanelError):
+    """کمبود اعتبار حجمی نماینده؛ زیرکلاس PanelError تا همه‌ی مسیرهای ساخت/تمدید آن را بگیرند."""
+
+
+def credit_owner_id(db):
+    """اگر db متعلق به بات نمایندگی VIP (اعتبار حجمی) باشد آیدی مالک، وگرنه None."""
+    path = getattr(db, "db_path", None)
+    if (not path or not os.path.exists(MAIN_DB_PATH)
+            or os.path.realpath(path) == os.path.realpath(MAIN_DB_PATH)):
+        return None
+    return db.get_owner_telegram_id() if is_volume_credit_bot(db, False) else None
+
+
+@contextmanager
+def reseller_volume_charge(db, volume_gb, reason: str):
+    """اعتبار حجمی نماینده VIP را قبل از ساخت/افزایش حجم روی پنل کم می‌کند و اگر کار
+    داخل بلاک شکست بخورد برمی‌گرداند. برای بات‌های دیگر هیچ کاری نمی‌کند."""
+    owner_id = credit_owner_id(db)
+    if not owner_id:
+        yield
+        return
+    if not volume_gb or volume_gb <= 0:
+        raise ResellerCreditError("نمایندگی VIP امکان ساخت یا تمدید با حجم نامحدود را ندارد.")
+    volume_gb = math.ceil(volume_gb)  # اعتبار نماینده گیگ صحیح است
+    main_db = Database(MAIN_DB_PATH)
+    if not main_db.consume_reseller_credit(owner_id, volume_gb, reason=reason):
+        raise ResellerCreditError("اعتبار حجمی نماینده کافی نیست.")
+    try:
+        yield
+    except BaseException:
+        main_db.adjust_reseller_credit(owner_id, volume_gb, reason=f"برگشت: {reason}")
+        raise
 
 
 def _random_username(prefix: str = "r") -> str:
@@ -175,6 +212,9 @@ async def provision_auto_config(
             built.append({
                 "username": result.username,
                 "subscription_url": result.subscription_url,
+                "user_subscription_urls": [
+                    item["subscription_url"] for item in ((result.raw or {}).get("user_subscriptions") or [])
+                ],
                 "volume_gb": volume_gb,
                 "duration_days": duration_days,
                 "user_limit": extra_kwargs.get("user_limit"),
@@ -232,12 +272,13 @@ async def provision_auto_config(
         if local_panel_id is not None:
             for item in built:
                 try:
-                    local_db.add_custom_config(
+                    cc_id = local_db.add_custom_config(
                         user_id, local_panel_id, item["username"], item["volume_gb"], item["duration_days"],
                         item["subscription_url"], order_id=order_id, source=source,
                         product_id=product_id_for_config, user_limit=item.get("user_limit"),
                         panel_target_config=(dict(target_cfg, panel_server_id=int(local_panel_id)) if target_cfg else None),
                     )
+                    local_db.ds_sync_user_links(cc_id, item.get("user_subscription_urls") or [])
                 except Exception:
                     # این دیگر یک شکست ساختاری قابل‌پیش‌بینی (مثل FK قبلی) نیست -
                     # اگر همچنان رخ دهد (مثلاً دیتابیس قفل/خراب) حداقل لاگ می‌شود

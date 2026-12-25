@@ -731,7 +731,7 @@ def service_detail_kb(db, cb_id: str, kind: str, deletable: bool, show_links: bo
                        enabled: bool = True, auto_renew: bool = False, is_test: bool = False,
                        can_add_users: bool = False, is_invoiceable: bool = False,
                        is_gift: bool = False, is_payg: bool = False,
-                       can_renew: bool = True) -> InlineKeyboardMarkup:
+                       can_renew: bool = True, user_links_cb: str = None) -> InlineKeyboardMarkup:
     """دکمه‌های صفحه‌ی جزئیات یک سرویس.
     kind == 'custom' (کاربر واقعی روی پنل): هر سه نوع تمدید + قطع دسترسی +
     بروزرسانی + کیوآر + فعال/غیرفعال + تغییر نام + تمدید خودکار + انتقال +
@@ -807,6 +807,8 @@ def service_detail_kb(db, cb_id: str, kind: str, deletable: bool, show_links: bo
     if deletable and on("svc_show_delete"):
         add("svc_delete", "🗑 حذف کامل این سرویس", f"mo_del:{cb_id}")
     rows = _layout_group_rows(db, "svc_detail", entries, default_rows=USER_SCREENS["svc_detail"]["default_rows"])
+    if user_links_cb:
+        rows.insert(0, [InlineKeyboardButton(text=tr("👥 لینک ساب هر کاربر"), callback_data=user_links_cb)])
     rows.append([InlineKeyboardButton(text=tr("⬅️ بازگشت به لیست"), callback_data="mo_back")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1595,6 +1597,9 @@ def ai_agents_hub_kb(db) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=tr("🧠 انتخاب مدل"), callback_data="adm_ai_set_model")],
         [InlineKeyboardButton(text=tr("🤖 دستیار پشتیبانی و سوالات متداول"), callback_data="adm_ai_support_settings")],
         [InlineKeyboardButton(text=tr("🛒 دستیار هوشمند خرید"), callback_data="adm_xs_g:ai_buy_guide")],
+        [InlineKeyboardButton(
+            text=f"{'🟢' if db.get_setting('ai_reports_to_topic', '0') == '1' else '🔴'} {tr('ارسال گزارش‌ها به تاپیک هوش مصنوعی')}",
+            callback_data="adm_ai_reports_topic")],
         [InlineKeyboardButton(text=tr("⬅️ بازگشت"), callback_data="adm_cat:access")],
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
