@@ -3749,3 +3749,33 @@ EXTRA_DYNAMIC_PHRASES += [
     ('📦 ارسال فایل ZIP: {x}', '📦 Send ZIP file: {x}'),
     ('⛔️ دریافت لینک\u200cها ناموفق بود: {x}', '⛔️ Fetching the links failed: {x}'),
 ]
+
+# --- upstream 10.8.0: dynamic reseller tiers, membership ops, bulk naming ---
+EXTRA_PHRASES.update({
+    '⚠️ لینک\u200cهای کاربران در دسترس نیستند. کمی بعد دوباره تلاش کنید.': "⚠️ The user links are not available. Try again a little later.",
+    'تمدید این عضویت ممکن نیست؛ با پشتیبانی تماس بگیرید.': "This membership cannot be renewed; contact support.",
+    '⚠️ وضعیت عضویت یا قیمت تغییر کرده است. دوباره گزینه تمدید را بزنید.': "⚠️ The membership status or price changed. Tap the renew option again.",
+    '🔄 تمدید نمایندگی': "🔄 Renew reseller membership",
+    '⚠️ فعال\u200cسازی انجام نشد؛ لطفاً دوباره تلاش کنید.': "⚠️ Activation did not complete; please try again.",
+    'پنل اصلی تغییر کرد ولی حداقل یکی از پنل\u200cهای دیگر ناموفق بود.': "The main panel was changed, but at least one other panel failed.",
+    'سهمیه\u200cی این سرویس نودی پیدا نشد.': "The quota of this node service was not found.",
+    'هزینه\u200cی تمدید باید بین ۰ تا ۱۰ میلیارد تومان باشد.': "The renewal cost must be between 0 and 10 billion toman.",
+    'مدت دوره باید بین ۰ تا ۳۶۵۰ روز باشد.': "The period duration must be between 0 and 3650 days.",
+    'برای سطح دارای تأمین از «نماینده کردن» در صفحه\u200cی کاربر استفاده کنید.': "For a tier with a supply model, use \\\"Make reseller\\\" on the user page.",
+    'این نماینده را از صفحه\u200cی مدیریت نماینده\u200cها حذف کنید.': "Remove this reseller from the reseller management page.",
+    'درصد کمیسیون را مشخص کنید.': "Specify the commission percentage.",
+    'درصد تخفیف را مشخص کنید.': "Specify the discount percentage.",
+    'این محصول برای این سطح مجاز نیست.': "This product is not allowed for this tier.",
+    'کاهش برای سرویس نودی پشتیبانی نمی\u200cشود.': "Reduction is not supported for a node service.",
+    'تازه\u200cسازی لینک برای سرویس نودی پشتیبانی نمی\u200cشود.': "Link refresh is not supported for a node service.",
+    '⚠️ عضویت نمایندگی شما منقضی شد و نمایندگی متوقف شد. بات، اعتبار، مشتری\u200cها و تنظیمات شما حذف نشده\u200cاند و با تمدید دوباره فعال می\u200cشوند.': "⚠️ Your reseller membership expired and the reseller was paused. Your bot, credit, customers and settings were not deleted and will be active again after renewal.",
+})
+
+EXTRA_DYNAMIC_PHRASES += [
+    ('{x} تاییدشده برای این نماینده را بفرستید (بین {x} تا {x}):{x}', 'Send the approved {x} for this reseller (between {x} and {x}):{x}'),
+    ('✅ نمایندگی تمدید شد.{x}', '✅ The reseller membership was renewed.{x}'),
+    ('🔄 تمدید {x}\nانقضای فعلی: {x}\nبا انتخاب هر گزینه، هزینه همان دوره از کیف پول کسر می\u200cشود. روزهای باقی\u200cمانده حفظ می\u200cشود.', '🔄 Renew {x}\nCurrent expiry: {x}\nChoosing any option charges that period from the wallet. The remaining days are kept.'),
+    ('✅ سطح {x} {x} برای شما فعال شد.', '✅ The tier {x} {x} was activated for you.'),
+    ('⚠️ موجودی کیف پول کافی نیست ({x} تومان). ابتدا کیف پول را شارژ کنید.', '⚠️ The wallet balance is not enough ({x} toman). Charge the wallet first.'),
+    ('⚠️ موجودی کیف پول برای هزینه\u200cی عضویت کافی نیست ({x} تومان). ابتدا کیف پول را شارژ کنید.', '⚠️ The wallet balance is not enough for the membership fee ({x} toman). Charge the wallet first.'),
+]

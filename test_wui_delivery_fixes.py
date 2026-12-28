@@ -30,7 +30,7 @@ def make_zip(files):
 
 class DbCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.path = os.path.join(self.tmp.name, "t.db")
         self.db = Database(self.path)
         self.db.init_db(owner_id=1)

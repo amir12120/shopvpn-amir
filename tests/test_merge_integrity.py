@@ -217,6 +217,10 @@ UPSTREAM_FEATURE_MODULES = (
     "bulk_sender.py",
     "product_sync.py",
     "panel_limit_sync.py",
+    # --- upstream 10.8.0: bulk username templates, reseller membership ops ---
+    "bulk_naming.py",
+    "reseller_finalize.py",
+    "db/membership_ops.py",
 )
 
 # Upstream keeps re-uploading these with a module-level `from i18n import tr`
@@ -993,8 +997,10 @@ def test_ssh_nodes_and_shared_quota_stay_wired():
     # Provisioning: SSH-only and combined VPN+SSH products must reach a provider.
     provision = (ROOT / "direct_panel_provision.py").read_text(encoding="utf-8")
     assert "provision_ssh_direct(db, product" in provision
-    assert "await _provision_combined(db, product" in provision
-    assert "db.attach_custom_config_to_quota_pool(pool_id, cc_id)" in provision
+    # Combined VPN+SSH now goes through the unified multi-target path (upstream 10.8.0).
+    assert "await _provision_multi(db, product, targets" in provision
+    assert "db.attach_custom_config_to_quota_pool(pool_id, primary_cc_id)" in provision
+    assert "def _provision_multi_unit(" in provision
     for module in ("handlers_admin.py", "handlers_user.py", "payment_delivery.py",
                    "miniapp/server.py", "admin_panel/server.py"):
         assert "provision_ssh_node_id" in (ROOT / module).read_text(encoding="utf-8"), (
@@ -2794,3 +2800,57 @@ def test_cart_refund_and_abandoned_reminder_batch_is_wired():
     assert "quote_service_refund(" in hu
     sr = (ROOT / "service_refund.py").read_text(encoding="utf-8")
     assert "import refund_policy" in sr
+
+
+def test_upstream_10_8_0_dynamic_tiers_membership_and_bulk_naming_are_wired():
+    """Upstream 10.8.0: custom reseller tiers, membership operations and bulk
+    username templates must be reachable from the real admin/user paths."""
+    di = (ROOT / "db/__init__.py").read_text(encoding="utf-8")
+    assert "ResellersMixin" in di
+    resellers = (ROOT / "db/resellers.py").read_text(encoding="utf-8")
+    assert "from .membership_ops import MembershipOps" in resellers
+    assert "class ResellersMixin(MembershipOps)" in resellers
+    mops = (ROOT / "db/membership_ops.py").read_text(encoding="utf-8")
+    for needle in ("def membership_change(", "def membership_dashboard(", "def membership_history("):
+        assert needle in mops, f"db/membership_ops.py lost {needle}"
+    base = (ROOT / "db/_base.py").read_text(encoding="utf-8")
+    for table in ("membership_events", "membership_stops"):
+        assert f"CREATE TABLE IF NOT EXISTS {table}" in base
+    catalog = (ROOT / "db/catalog.py").read_text(encoding="utf-8")
+    for field in ("cap_commission", "cap_discount", "personal_discount", "allowed_product_ids", "default_panel_id"):
+        assert field in catalog, f"db/catalog.py lost tier field {field}"
+
+    # Admin web panel: membership ops endpoints + tier create/delete.
+    ap = (ROOT / "admin_panel/server.py").read_text(encoding="utf-8")
+    for route in ("/api/membership-ops", "/api/reseller-tiers"):
+        assert route in ap, f"admin panel lost {route}"
+    assert "def api_create_reseller_tier(" in ap and "def api_delete_reseller_tier(" in ap
+
+    # Bulk naming templates: validated in the web panel, forced in auto provisioning.
+    naming = (ROOT / "bulk_naming.py").read_text(encoding="utf-8")
+    assert "def render(" in naming and "def validate(" in naming
+    assert "import bulk_naming" in ap and "bulk_naming.validate(" in ap
+    assert "bulk_naming.forced_username.set(" in ap
+    assert "from bulk_naming import forced_username" in (ROOT / "reseller_auto_provision.py").read_text(encoding="utf-8")
+    assert "from bulk_naming import forced_username" in (ROOT / "direct_panel_provision.py").read_text(encoding="utf-8")
+
+    # Reseller finalizer: gateway payment and mini-app payment both call it.
+    fin = (ROOT / "reseller_finalize.py").read_text(encoding="utf-8")
+    assert "def finalize_if_no_bot(" in fin
+    assert "import reseller_finalize" in (ROOT / "extra_gateway_payment.py").read_text(encoding="utf-8")
+    assert "reseller_finalize.finalize_if_no_bot" in (ROOT / "extra_gateway_payment.py").read_text(encoding="utf-8")
+    ma = (ROOT / "miniapp/server.py").read_text(encoding="utf-8")
+    assert "import reseller_finalize" in ma and "reseller_finalize.finalize_if_no_bot" in ma
+
+    # Bot membership renewal + W-UI per-user links in "my services".
+    hu = (ROOT / "handlers_user.py").read_text(encoding="utf-8")
+    assert "renew_reseller_membership" in hu and "_renew_membership(call)" in hu
+    assert "wui_service_links" in hu
+    assert "wui_service_links" in (ROOT / "config_delivery.py").read_text(encoding="utf-8")
+    # W-UI QR is independent of the ZIP setting.
+    de = (ROOT / "delivery_extras.py").read_text(encoding="utf-8")
+    assert "def delivery_file_targets(" in de
+    assert "def wui_links_only(" not in de
+
+    for name in ("test_bulk_units.py", "test_dynamic_tiers.py", "test_membership_ops.py"):
+        assert (ROOT / "tests" / name).is_file(), f"{name} was not moved into tests/"

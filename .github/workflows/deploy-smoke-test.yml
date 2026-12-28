@@ -194,6 +194,8 @@ jobs:
               # Upstream 10.6.x batch: bulk sender queue, product target sync,
               # Doctor DNS limit sync.
               "bulk_sender", "product_sync", "panel_limit_sync",
+              # Upstream 10.8.0 batch: bulk username templates, reseller membership ops.
+              "bulk_naming", "reseller_finalize", "db.membership_ops",
               # New third-party dependencies from requirements.txt: prove the
               # lean install can actually import them on the target box.
               "telethon", "arabic_reshaper", "bidi", "asyncssh",
