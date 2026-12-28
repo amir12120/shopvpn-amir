@@ -530,8 +530,10 @@ class OrdersMixin:
             order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
             if not order:
                 return None
+            bank_ids = [r["id"] for r in conn.execute("SELECT id FROM configs WHERE order_id=?", (order_id,)).fetchall()]
             cur = conn.execute("DELETE FROM configs WHERE order_id=?", (order_id,))
             deleted_configs = cur.rowcount
+            self.clear_service_refs(conn, "bank", bank_ids)
             conn.execute("UPDATE users SET is_blocked=1 WHERE telegram_id=?", (order["user_id"],))
             return {
                 "order_id": order_id,
@@ -3293,12 +3295,13 @@ class OrdersMixin:
         """لینک Subscription سرویس‌های کاربر (انبار کانفیگ و کانفیگ‌های پنلی)، جدیدترین‌ها اول."""
         with self._get_conn() as conn:
             stock = conn.execute(
-                "SELECT link FROM configs WHERE assigned_user_id=? AND is_used=1 "
+                "SELECT link FROM configs WHERE assigned_user_id=? AND is_used=1 AND COALESCE(is_disabled,0)=0 "
                 "AND link IS NOT NULL AND TRIM(link) != '' ORDER BY id DESC LIMIT ?",
                 (user_tg_id, limit),
             ).fetchall()
             panel = conn.execute(
                 "SELECT subscription_url AS link FROM custom_configs WHERE user_id=? AND source != 'test' "
+                "AND COALESCE(status,'active')<>'deleted' "
                 "AND subscription_url IS NOT NULL AND TRIM(subscription_url) != '' ORDER BY id DESC LIMIT ?",
                 (user_tg_id, limit),
             ).fetchall()

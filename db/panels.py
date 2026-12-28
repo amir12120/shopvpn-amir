@@ -280,7 +280,10 @@ class PanelsMixin:
                 conn.execute("DELETE FROM quota_pool_members WHERE service_kind='vpn' AND service_id=?", (sid,))
                 conn.execute("DELETE FROM config_panel_links WHERE id=?", (int(link["id"]),))
             if dependent:
+                dead_ids = [r["id"] for r in conn.execute(
+                    "SELECT id FROM custom_configs WHERE panel_server_id=?", (server_id,)).fetchall()]
                 conn.execute("DELETE FROM custom_configs WHERE panel_server_id=?", (server_id,))
+                self.clear_service_refs(conn, "custom", dead_ids)
             # test_config_plans و custom_config_products هم FK به panel_servers دارند
             # (بدون CASCADE)؛ بدون پاک‌کردن این‌ها، DELETE پایین با IntegrityError
             # شکست می‌خورد چون PRAGMA foreign_keys=ON فعال است.

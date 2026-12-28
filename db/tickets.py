@@ -494,7 +494,10 @@ class TicketsMixin:
             )
 
     def set_support_reference(self, user_id: int, ref_kind, ref_id, ref_label) -> None:
-        """سرویس خریداری‌شده‌ای که کاربر در چت زنده به آن اشاره کرده (None = حذف اشاره)."""
+        """سرویس خریداری‌شده‌ای که کاربر در چت زنده به آن اشاره کرده (None = حذف اشاره).
+        فقط سرویس زنده و متعلق به همین کاربر ثبت می‌شود؛ سرویس حذف‌شده/نامعتبر اشاره را پاک می‌کند."""
+        if ref_kind and ref_id is not None:
+            ref_kind, ref_id, ref_label = self.resolve_support_service_ref(user_id, ref_kind, ref_id)
         with self._get_conn() as conn:
             conn.execute(
                 "INSERT INTO support_conversations (user_id, ref_kind, ref_id, ref_label, updated_at) "
@@ -522,6 +525,7 @@ class TicketsMixin:
                 "FROM custom_configs cc LEFT JOIN orders o ON o.id=cc.order_id "
                 "LEFT JOIN products p ON p.id=o.product_id "
                 "WHERE cc.user_id=? AND COALESCE(cc.source,'') NOT IN ('test','welcome_gift','gift') "
+                "AND COALESCE(cc.status,'active')<>'deleted' "
                 "ORDER BY cc.id DESC LIMIT ?",
                 (int(user_id), int(limit)),
             ).fetchall()
@@ -533,7 +537,7 @@ class TicketsMixin:
             rows = conn.execute(
                 "SELECT cf.id AS id, p.name AS product_name FROM configs cf "
                 "LEFT JOIN products p ON p.id=cf.product_id "
-                "WHERE cf.assigned_user_id=? ORDER BY cf.id DESC LIMIT ?",
+                "WHERE cf.assigned_user_id=? AND COALESCE(cf.is_disabled,0)=0 ORDER BY cf.id DESC LIMIT ?",
                 (int(user_id), int(limit)),
             ).fetchall()
             for r in rows:

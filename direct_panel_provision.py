@@ -397,6 +397,7 @@ async def _provision_combined(db, product, quantity: int = 1, user_id: int = Non
                     conn.execute("DELETE FROM quota_pool_members WHERE service_kind='vpn' AND service_id=?",
                                  (f"custom_config:{int(item['custom_config_id'])}",))
                     conn.execute("DELETE FROM custom_configs WHERE id=?", (int(item["custom_config_id"]),))
+                    db.clear_service_refs(conn, "custom", [int(item["custom_config_id"])])
         await _rollback_ssh()
         if isinstance(exc, ProvisionError):
             raise
@@ -486,6 +487,7 @@ async def _provision_multi_unit(db, product, panel_ids, node_ids, user_id, order
                 conn.execute("DELETE FROM quota_pool_members WHERE service_kind='vpn' AND service_id=?",
                              (f"custom_config:{int(primary_cc_id)}",))
                 conn.execute("DELETE FROM custom_configs WHERE id=?", (int(primary_cc_id),))
+                db.clear_service_refs(conn, "custom", [int(primary_cc_id)])
         if node_sub_id:
             with db._get_conn() as conn:
                 conn.execute("DELETE FROM node_subscriptions WHERE id=?", (int(node_sub_id),))

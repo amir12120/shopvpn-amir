@@ -290,6 +290,7 @@ async def _convert_node_subscription(db, product, sub, targets, extra_configs, d
                 conn.execute("DELETE FROM quota_pool_members WHERE service_kind='vpn' AND service_id=?",
                              (f"custom_config:{int(cc_id)}",))
                 conn.execute("DELETE FROM custom_configs WHERE id=?", (cc_id,))
+                db.clear_service_refs(conn, "custom", [cc_id])
         await get_provider(db.get_panel_server(server_id)).delete_user(built["username"])
         raise
     return cc_id

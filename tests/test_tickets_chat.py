@@ -79,6 +79,31 @@ class TicketsTest(unittest.TestCase):
         self.assertFalse(db.delete_ticket(t2))
         self.assertEqual(db.get_ticket_messages(t2), [])
 
+    def test_deleted_service_hidden_and_refs_cleared_on_restart(self):
+        db = self.db
+        dead = add_service(db, 100, "dead_svc")
+        live = add_service(db, 100, "live_svc")
+        with db._get_conn() as c:
+            c.execute("UPDATE custom_configs SET status='deleted' WHERE id=?", (dead,))
+        self.assertEqual([s["id"] for s in db.list_user_support_services(100)], [live])
+        self.assertEqual(db.resolve_support_service_ref(100, "custom", dead), (None, None, None))
+        # اشاره‌ی ذخیره‌شده قبل از حذف سرویس، در استارت بعدی پاک می‌شود
+        with db._get_conn() as c:
+            c.execute("UPDATE custom_configs SET status='active' WHERE id=?", (dead,))
+        db.set_support_reference(100, "custom", dead, "dead_svc")
+        tid = db.create_ticket(100, "s", "m", ref_kind="custom", ref_id=dead, ref_label="dead_svc")
+        with db._get_conn() as c:
+            c.execute("UPDATE custom_configs SET status='deleted' WHERE id=?", (dead,))
+        again = Database(db.db_path)
+        try:
+            again.init_db(owner_id=1)
+            st = again.get_support_conversation_state(100)
+            self.assertEqual((st["ref_kind"], st["ref_id"], st["ref_label"]), (None, None, ""))
+            t = again.get_ticket(tid)
+            self.assertEqual((t["ref_kind"], t["ref_id"], t["ref_label"]), (None, None, None))
+        finally:
+            again.close()
+
     def test_departments_crud_no_resurrection(self):
         db = self.db
         deps = db.list_ticket_departments(False)

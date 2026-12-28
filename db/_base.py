@@ -1836,6 +1836,7 @@ class DatabaseBase:
             self._seed_wheel_prizes(conn)
             self._seed_default_reseller_tiers(conn)
             self._backfill_commission_enabled_v1(conn)
+            self._clear_dead_service_refs(conn)
 
             # رفع باگ: این فایل دیتابیس ممکن است از یک بات نمایندگیِ حذف‌شده‌ی قبلی
             # باقی مانده باشد (مثلاً ادمین موقع حذف نماینده گزینه‌ی «پاک نشود» را
@@ -1980,6 +1981,33 @@ class DatabaseBase:
         self._settings_cache = None
         self._admin_cache = None
 
+
+    def clear_service_refs(self, conn, kind: str, ids) -> None:
+        """اشاره‌ی ذخیره‌شده‌ی چت زنده/تیکت به سرویس‌های حذف‌شده را پاک می‌کند."""
+        ids = [int(i) for i in (ids or ()) if i is not None]
+        if not ids:
+            return
+        marks = ",".join("?" * len(ids))
+        for table in ("support_conversations", "tickets"):
+            if self._column_exists(conn, table, "ref_kind"):
+                conn.execute(
+                    f"UPDATE {table} SET ref_kind=NULL, ref_id=NULL, ref_label=NULL "
+                    f"WHERE ref_kind=? AND ref_id IN ({marks})",
+                    [kind] + ids,
+                )
+
+    def _clear_dead_service_refs(self, conn) -> None:
+        """اشاره‌های ذخیره‌شده به سرویس‌هایی که دیگر وجود ندارند/حذف شده‌اند را در استارت پاک می‌کند."""
+        for table in ("support_conversations", "tickets"):
+            if not self._column_exists(conn, table, "ref_kind"):
+                continue
+            conn.execute(
+                f"UPDATE {table} SET ref_kind=NULL, ref_id=NULL, ref_label=NULL WHERE "
+                "(ref_kind='custom' AND NOT EXISTS (SELECT 1 FROM custom_configs cc "
+                "WHERE cc.id=ref_id AND COALESCE(cc.status,'active')<>'deleted')) "
+                "OR (ref_kind='bank' AND NOT EXISTS (SELECT 1 FROM configs cf "
+                "WHERE cf.id=ref_id AND COALESCE(cf.is_disabled,0)=0))"
+            )
 
     def _column_exists(self, conn, table: str, column: str) -> bool:
         cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]

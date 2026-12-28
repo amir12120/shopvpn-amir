@@ -132,7 +132,8 @@ class UsersMixin:
     )
     _USER_HAS_ANY_SQL = (
         "(EXISTS (SELECT 1 FROM configs c WHERE c.assigned_user_id=u.telegram_id AND c.is_used=1) OR "
-        "EXISTS (SELECT 1 FROM custom_configs cc WHERE cc.user_id=u.telegram_id AND cc.source != 'test'))"
+        "EXISTS (SELECT 1 FROM custom_configs cc WHERE cc.user_id=u.telegram_id AND cc.source != 'test' "
+        "AND COALESCE(cc.status,'active')<>'deleted'))"
     )
 
     def search_users(self, query: str = "", status_filter: str = "all", limit: int = 30, offset: int = 0, sort: str = "newest"):

@@ -1703,6 +1703,7 @@ async def _rollback_payg_vpn(db, server, provisioned: dict) -> None:
             conn.execute("DELETE FROM quota_enforcement_state WHERE service_kind='vpn' AND service_id=?", (sid,))
             conn.execute("DELETE FROM usage_snapshots WHERE service_kind='vpn' AND service_id=?", (sid,))
             conn.execute("DELETE FROM custom_configs WHERE id=?", (custom_id,))
+            db.clear_service_refs(conn, "custom", [custom_id])
 
 
 async def _provision_payg_multi(db, uid: int, panel_ids, node_ids, protocols) -> dict:
@@ -1805,6 +1806,7 @@ async def _provision_payg_multi(db, uid: int, panel_ids, node_ids, protocols) ->
                 conn.execute("DELETE FROM quota_enforcement_state WHERE service_kind='vpn' AND service_id=?", (sid_key,))
                 conn.execute("DELETE FROM usage_snapshots WHERE service_kind='vpn' AND service_id=?", (sid_key,))
                 conn.execute("DELETE FROM custom_configs WHERE id=?", (int(primary["custom_config_id"]),))
+                db.clear_service_refs(conn, "custom", [int(primary["custom_config_id"])])
         if pool_restore["old_pool_id"] is not None:
             with db._get_conn() as conn:
                 conn.execute("UPDATE payg_accounts SET quota_pool_id=? WHERE user_id=?",

@@ -142,6 +142,7 @@ class CatalogMixin:
                 "FROM custom_configs cc LEFT JOIN orders o ON o.id=cc.order_id "
                 "LEFT JOIN products p ON p.id=o.product_id "
                 "WHERE cc.user_id=? AND COALESCE(cc.source,'') NOT IN ('test','welcome_gift','gift') "
+                "AND COALESCE(cc.status,'active')<>'deleted' "
                 "AND o.id IS NOT NULL AND o.status='approved' ORDER BY cc.created_at, cc.id",
                 (int(tg_id),),
             ).fetchall()
@@ -1196,6 +1197,8 @@ class CatalogMixin:
                 "UPDATE configs SET is_disabled=? WHERE id=?",
                 (1 if disabled else 0, config_id),
             )
+            if disabled:
+                self.clear_service_refs(conn, "bank", [config_id])
             row = conn.execute("SELECT assigned_user_id FROM configs WHERE id=?", (config_id,)).fetchone()
             conn.execute(
                 "INSERT INTO config_activity (config_id, user_id, action, details) VALUES (?, ?, ?, ?)",
@@ -1217,6 +1220,7 @@ class CatalogMixin:
             order_id = row["order_id"]
             assigned_user_id = row["assigned_user_id"]
             conn.execute("DELETE FROM configs WHERE id=?", (config_id,))
+            self.clear_service_refs(conn, "bank", [config_id])
             if order_id and assigned_user_id:
                 remaining = conn.execute(
                     "SELECT COUNT(*) c FROM configs WHERE order_id=?", (order_id,)
@@ -1577,6 +1581,7 @@ class CatalogMixin:
                 return None
             order_id = row["order_id"]
             conn.execute("DELETE FROM configs WHERE id=?", (config_id,))
+            self.clear_service_refs(conn, "bank", [config_id])
             if order_id:
                 remaining = conn.execute(
                     "SELECT COUNT(*) c FROM configs WHERE order_id=?", (order_id,)
@@ -1605,6 +1610,7 @@ class CatalogMixin:
             order_id = row["order_id"]
             if not conn.execute("DELETE FROM custom_configs WHERE id=?", (custom_config_id,)).rowcount:
                 return None
+            self.clear_service_refs(conn, "custom", [custom_config_id])
             if row["refund_policy"]:
                 sid = f"custom_config:{int(custom_config_id)}"
                 conn.execute(
@@ -2116,6 +2122,8 @@ class CatalogMixin:
                 "WHERE id=? AND status='active'",
                 (int(custom_config_id),),
             )
+            if cur.rowcount > 0:
+                self.clear_service_refs(conn, "custom", [custom_config_id])
             return cur.rowcount > 0
 
     def get_custom_configs_for_user(self, user_id: int, source: str = None, include_deleted: bool = False):
@@ -2154,9 +2162,11 @@ class CatalogMixin:
 
 
     def get_custom_config_owned(self, custom_config_id: int, user_tg_id: int):
+        """سرویس شخصیِ متعلق به همین کاربر؛ سرویس حذف منطقی‌شده (status='deleted') برنمی‌گردد."""
         with self._get_conn() as conn:
             return conn.execute(
-                "SELECT * FROM custom_configs WHERE id=? AND user_id=?", (custom_config_id, user_tg_id)
+                "SELECT * FROM custom_configs WHERE id=? AND user_id=? "
+                "AND COALESCE(status,'active')<>'deleted'", (custom_config_id, user_tg_id)
             ).fetchone()
 
 

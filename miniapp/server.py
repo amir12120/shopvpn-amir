@@ -812,6 +812,7 @@ def api_orders(auth=Depends(get_verified_user)):
         for cc in db.get_custom_configs_for_user(tg_id, include_deleted=True)
         if cc["order_id"]
     }
+    visible_custom_order_ids = {cc["order_id"] for cc in db.get_custom_configs_for_user(tg_id) if cc["order_id"]}
     result = []
     for o in orders:
         if o["is_renewal"]:
@@ -823,6 +824,8 @@ def api_orders(auth=Depends(get_verified_user)):
         if o["status"] == "approved" and not o["is_custom_config"] and o["id"] in custom_order_ids:
             continue
         if o["is_custom_config"]:
+            if o["status"] == "approved" and o["id"] not in visible_custom_order_ids:
+                continue
             result.append({
                 "id": o["id"],
                 "product_name": f"کانفیگ شخصی «{o['custom_username']}» ({o['custom_volume_gb']} گیگ)",

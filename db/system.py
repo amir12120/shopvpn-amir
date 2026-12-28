@@ -2056,6 +2056,8 @@ class SystemMixin:
                 "WHERE id=? AND status='active'",
                 (at_iso, custom_config_id),
             )
+            if cur.rowcount > 0:
+                self.clear_service_refs(conn, "custom", [custom_config_id])
             return cur.rowcount > 0
 
 

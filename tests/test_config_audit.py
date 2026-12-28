@@ -174,6 +174,37 @@ class ConfigAuditTest(unittest.TestCase):
         self.assertEqual(result["missing"], [])
         self.assertEqual(result["failed"], 1)
 
+    def test_removed_config_disappears_from_support_invoice_and_refs(self):
+        gone = self._config("gone_support")
+        kept = self._config("kept_support")
+        with self.db._get_conn() as conn:
+            oid = conn.execute(
+                "INSERT INTO orders (user_id, product_id, status, base_price, final_price, quantity) "
+                "VALUES (?, 0, 'approved', 100000, 100000, 1)", (USER_ID,),
+            ).lastrowid
+            conn.execute("UPDATE custom_configs SET order_id=? WHERE id IN (?,?)", (oid, gone, kept))
+        self.assertEqual({s["id"] for s in self.db.list_user_support_services(USER_ID)}, {gone, kept})
+        self.assertEqual({i["service_id"] for i in self.db.get_user_invoice_items(USER_ID)}, {gone, kept})
+        self.assertIn("vless://gone_support", self.db.get_user_subscription_links(USER_ID, 10))
+        self.db.set_support_reference(USER_ID, "custom", gone, "gone_support")
+        tid = self.db.create_ticket(USER_ID, "s", "m", ref_kind="custom", ref_id=gone, ref_label="gone_support")
+
+        self.provider.existing = {"kept_support"}
+        self._apply(self._collect()["missing"])
+
+        self.assertEqual([s["id"] for s in self.db.list_user_support_services(USER_ID)], [kept])
+        self.assertEqual(self.db.resolve_support_service_ref(USER_ID, "custom", gone), (None, None, None))
+        self.assertIsNone(self.db.get_custom_config_owned(gone, USER_ID))
+        self.assertEqual([i["service_id"] for i in self.db.get_user_invoice_items(USER_ID)], [kept])
+        self.assertEqual(self.db.get_user_subscription_links(USER_ID, 10), ["vless://kept_support"])
+        st = self.db.get_support_conversation_state(USER_ID)
+        self.assertEqual((st["ref_kind"], st["ref_id"], st["ref_label"]), (None, None, ""))
+        t = self.db.get_ticket(tid)
+        self.assertEqual((t["ref_kind"], t["ref_id"], t["ref_label"]), (None, None, None))
+        # انتخاب دوباره‌ی همان سرویس حذف‌شده هم پذیرفته نمی‌شود
+        self.db.set_support_reference(USER_ID, "custom", gone, "gone_support")
+        self.assertIsNone(self.db.get_support_conversation_state(USER_ID)["ref_kind"])
+
     # ------------------------------------------------------------- misc
     def test_inactive_panel_is_not_audited(self):
         self._config("gone")
