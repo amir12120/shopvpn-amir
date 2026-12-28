@@ -12,7 +12,7 @@ Status values: `todo` · `claimed:<agent>` · `done` · `blocked:<reason>`
 
 | 4 | PAYG button in config purchase raised `AttributeError: sqlite3.Row has no .get` (`payg._account_rate`) | `done` | freebuff | Row normalised to a dict in `payg._account_rate`; regression test in `tests/test_payg_metering.py`; released as 4.40.0 (`v4.40.0`). |
 | 5 | Rebrand the shop as MY-VPN with the owner's logo on bot/web store/miniapp/admin panel, add purchase music (per-user setting, 3 built-in tracks + off, sent as an audio message at checkout start), and review/fix bugs | `done` | freebuff | Brand assets in `assets/brand`, `assets/music`; new `purchase_music.py`, `bot_profile` photo apply; `text_scanner` per-file cache; i18n coverage restored; stale tests fixed (`tests/test_merge_integrity.py`, `tests/test_sp_cli.py`, `tests/test_wui_send_zip.py`); committed in `e56c6dc`. |
-| 6 | Remove the purchase music feature (Telegram bots cannot autoplay audio) | `done` | freebuff | Deleted `purchase_music.py` and `assets/music`; removed the music button, handlers, checkout hooks, DB column/migration, user helpers and i18n strings. |
+| 6 | Remove the purchase music feature (Telegram bots cannot autoplay audio) | `done` | freebuff | Deleted `purchase_music.py` and `assets/music`; removed the music button, handlers, checkout hooks, DB column/migration, user helpers and i18n strings. Released as 4.53.0 (`v4.53.0`). |
 
 ## Rules
 
