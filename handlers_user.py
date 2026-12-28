@@ -53,7 +53,6 @@ import account_link
 import web_auth
 import receipt_ai_check
 import refund_policy
-import purchase_music
 from service_refund import (
     remove_service_extras, return_target, return_node_service, quote_node_refund,
     quote_service_refund, refund_quote_text, wallet_refund_amount, grant_service_refund_credit, refund_result_text,
@@ -2753,10 +2752,6 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             await call.answer(tr(f"موجودی کافی نیست. فقط {stock} عدد موجود است."), show_alert=True)
             return
 
-        # موزیک خرید (اختیاری): یک‌بار در شروع هر خرید، آهنگ انتخابی کاربر ارسال می‌شود.
-        await purchase_music.send_purchase_music(
-            bot, db, call.from_user.id, call.from_user.id, state=state, key=f"{product_id}:{quantity}",
-        )
 
         naming_server = None
         if config_name is None and product["is_auto_provision"] and product["provision_server_id"]:
@@ -4984,26 +4979,6 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             reply_markup=kb.language_kb(db, back_callback="acct:hub"),
         )
         await call.answer()
-
-    async def _show_purchase_music_menu(call: CallbackQuery):
-        text = await asyncio.to_thread(purchase_music.menu_text, db, call.from_user.id)
-        markup = await asyncio.to_thread(purchase_music.purchase_music_kb, db, call.from_user.id)
-        await _safe_edit(call.message, text, reply_markup=markup)
-
-    @router.callback_query(F.data == "acct:music")
-    async def cb_account_music(call: CallbackQuery):
-        await _show_purchase_music_menu(call)
-        await call.answer()
-
-    @router.callback_query(F.data.startswith("music:set:"))
-    async def cb_music_set(call: CallbackQuery):
-        choice = call.data.split(":", 2)[2]
-        ok = await asyncio.to_thread(purchase_music.set_choice, db, call.from_user.id, choice)
-        if not ok:
-            await call.answer(db.get_text("handlers_user.music.not_found", "⚠️ ابتدا ربات را /start کنید."), show_alert=True)
-            return
-        await _show_purchase_music_menu(call)
-        await call.answer(tr("✅ موسیقی خرید ذخیره شد."))
 
     @router.callback_query(F.data == "acct:orders")
     async def cb_account_orders(call: CallbackQuery):

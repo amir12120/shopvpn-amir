@@ -11,7 +11,6 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 import cart
 import payment_delivery
-import purchase_music
 from i18n import tr
 from states import BuyFlow
 
@@ -255,10 +254,6 @@ def register_cart_handlers(router, db, payment_kb, notify_admins):
             return
         await call.answer()
         await state.update_data(cart_code=None, order_id=order["id"])
-        # موزیک خرید (اختیاری): یک‌بار هنگام شروع پرداخت سفارش سبد خرید.
-        await purchase_music.send_purchase_music(
-            bot, db, user_id, user_id, state=state, key=f"cart:{order['id']}",
-        )
         summary = await asyncio.to_thread(cart.summary_text, db, order["id"])
         if order["final_price"] <= 0:
             await state.set_state(None)

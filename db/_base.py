@@ -239,7 +239,6 @@ class DatabaseBase:
                     phone_verified INTEGER DEFAULT 0,
                     referral_fraud_suspended INTEGER DEFAULT 0,
                     signup_gift_given INTEGER DEFAULT 0,
-                    purchase_music TEXT DEFAULT '',
                     joined_at TEXT DEFAULT CURRENT_TIMESTAMP
                 );
 
@@ -2030,9 +2029,6 @@ class DatabaseBase:
 
     def _migrate_columns(self, conn):
         self._migrate_test_config_plans(conn)
-        # انتخاب موسیقی حین خرید برای هر کاربر (خالی = پیش‌فرض، off = بدون موسیقی)
-        if self._column_exists(conn, "users", "id") and not self._column_exists(conn, "users", "purchase_music"):
-            conn.execute("ALTER TABLE users ADD COLUMN purchase_music TEXT DEFAULT ''")
         if self._column_exists(conn, "ticket_departments", "id") and not self._column_exists(conn, "ticket_departments", "emoji"):
             conn.execute("ALTER TABLE ticket_departments ADD COLUMN emoji TEXT NOT NULL DEFAULT ''")
         if self._column_exists(conn, "ticket_departments", "id") and not self._column_exists(conn, "ticket_departments", "button_color"):

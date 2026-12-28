@@ -875,7 +875,6 @@ def account_hub_kb(db, is_main_bot: bool = True) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton(text=tr("🎁 اشتراک هدیه عضویت"), callback_data="acct:wgift")])
     if _widgets_on(db):
         rows.append([InlineKeyboardButton(text=tr("🧩 ویجت‌ها"), callback_data="u_widgets")])
-    rows.append([InlineKeyboardButton(text=tr("🎵 موسیقی خرید"), callback_data="acct:music")])
     rows.append([InlineKeyboardButton(text=tr(LANGUAGE_BTN_TEXT), callback_data="acct:language")])
     rows.append([InlineKeyboardButton(text=tr("⬅️ بازگشت به منوی اصلی"), callback_data="acct:main_menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows)

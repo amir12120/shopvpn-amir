@@ -3713,17 +3713,7 @@ EXTRA_PHRASES.update({
     '⛔️ دریافت لینک\u200cها ناموفق بود: {x}': "⛔️ Fetching the links failed: {x}",
 })
 
-# MY-VPN: purchase music (user setting + audio track sent when checkout starts).
 EXTRA_PHRASES.update({
-    '🎵 موسیقی خرید': "🎵 Purchase music",
-    '🎵 آرام (Lo-Fi)': "🎵 Chill (Lo-Fi)",
-    '⚡ پرانرژی (الکترونیک)': "⚡ Energetic (Electronic)",
-    '🌙 آرامش\u200cبخش (Ambient)': "🌙 Ambient",
-    '🔕 بدون موسیقی': "🔕 No music",
-    'وقتی خرید را شروع کنی، آهنگ انتخابی\u200cات به\u200cصورت پیام صوتی برایت ارسال می\u200cشود.': "When you start a purchase, your chosen track is sent to you as an audio message.",
-    '🎧 موسیقی فعلی:': "🎧 Current music:",
-    '🎵 موسیقی خرید MY-VPN': "🎵 MY-VPN purchase music",
-    '✅ موسیقی خرید ذخیره شد.': "✅ Purchase music saved.",
     '⬅️ بازگشت به حساب کاربری': "⬅️ Back to my account",
     '⚠️ ابتدا ربات را /start کنید.': "⚠️ Please send /start to the bot first.",
 })

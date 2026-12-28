@@ -32,28 +32,6 @@ class UsersMixin:
             row = conn.execute("SELECT language_selected FROM users WHERE telegram_id=?", (tg_id,)).fetchone()
         return bool(row and row["language_selected"])
 
-    def get_user_purchase_music(self, tg_id: int) -> str:
-        """انتخاب موسیقی حین خرید کاربر: '' (پیش‌فرض)، 'off' یا شناسه‌ی آهنگ."""
-        with self._get_conn() as conn:
-            row = conn.execute("SELECT purchase_music FROM users WHERE telegram_id=?", (tg_id,)).fetchone()
-        if not row:
-            return ""
-        try:
-            value = row["purchase_music"]
-        except (IndexError, KeyError):
-            return ""
-        return "" if value is None else str(value).strip()
-
-    def set_user_purchase_music(self, tg_id: int, choice: str) -> bool:
-        """ذخیره‌ی انتخاب موسیقی حین خرید؛ True اگر ردیف کاربر پیدا و به‌روز شد."""
-        value = (choice or "").strip()[:32].lower()
-        with self._get_conn() as conn:
-            cur = conn.execute(
-                "UPDATE users SET purchase_music=? WHERE telegram_id=?",
-                (value, tg_id),
-            )
-        return cur.rowcount > 0
-
     def set_all_users_language(self, language_code: str) -> int:
         """زبان همه‌ی کاربران ربات را یک‌جا تغییر می‌دهد (نه فقط ادمین درخواست‌دهنده).
         برای استفاده‌ی مدیر از پنل مدیریت وقتی بخواهد زبان را برای همه‌ی
