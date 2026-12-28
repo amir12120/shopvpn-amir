@@ -16,8 +16,10 @@
 """
 
 import asyncio
+import hashlib
 import json
 import logging
+import os
 
 import aiohttp
 
@@ -125,3 +127,36 @@ async def apply_profile(token: str, db, force: bool = False) -> dict:
 def apply_profile_sync(token: str, db, force: bool = False) -> dict:
     """برای endpointهای sync فست‌ای‌پی‌آی (که در threadpool و بدون event loop اجرا می‌شوند)."""
     return asyncio.run(apply_profile(token, db, force=force))
+
+
+# --- عکس پروفایل ربات (لوگوی MY-VPN) ---------------------------------------
+# ربات هنگام استارت (bot_manager) اگر Bot API متد setMyProfilePhoto را داشته باشد
+# این فایل را یک‌بار به‌عنوان عکس پروفایل ثبت می‌کند. هش فایل ذخیره می‌شود تا با
+# هر استارت دوباره درخواست تکراری به تلگرام نرود؛ فقط با تغییر لوگو دوباره اعمال می‌شود.
+PROFILE_PHOTO_KEY = "bot_profile_photo_hash"
+
+
+def profile_photo_path() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "brand", "myvpn-avatar.jpg")
+
+
+def profile_photo_digest() -> str:
+    try:
+        with open(profile_photo_path(), "rb") as fh:
+            return hashlib.sha1(fh.read()).hexdigest()
+    except OSError:
+        return ""
+
+
+def profile_photo_pending(db) -> bool:
+    """True اگر لوگوی فعلی هنوز روی تلگرام به‌عنوان عکس پروفایل ربات ثبت نشده باشد."""
+    digest = profile_photo_digest()
+    if not digest:
+        return False
+    return (db.get_setting(PROFILE_PHOTO_KEY, "") or "") != digest
+
+
+def mark_profile_photo_applied(db, digest: str = "") -> None:
+    digest = digest or profile_photo_digest()
+    if digest:
+        db.set_setting(PROFILE_PHOTO_KEY, digest)

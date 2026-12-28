@@ -109,6 +109,8 @@ def _run(sandbox, args, active="0"):
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=180,
     )
 
@@ -163,6 +165,8 @@ def test_sp_update_refuses_when_nothing_is_installed(tmp_path):
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=60,
     )
     assert result.returncode == 1

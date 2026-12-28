@@ -1,6 +1,6 @@
 {
-  "name": "ShopVPN",
-  "short_name": "ShopVPN",
+  "name": "MY-VPN",
+  "short_name": "MY-VPN",
   "description": "خرید سریع سرویس VPN",
   "start_url": "/",
   "scope": "/",

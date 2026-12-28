@@ -146,7 +146,7 @@ class MarzneshinProvider(BasePanelProvider):
             "service_ids": json.loads(service_ids) if isinstance(service_ids, str) else service_ids,
             "data_limit": int(volume_gb * (1024 ** 3)),  # 0 = نامحدود
             "data_limit_reset_strategy": "no_reset",
-            "note": "ساخته‌شده توسط ShopVPN (کانفیگ شخصی)",
+            "note": "ساخته‌شده توسط MY-VPN (کانفیگ شخصی)",
         }
         if duration_days and start_on_first_use:
             payload["expire_strategy"] = "start_on_first_use"

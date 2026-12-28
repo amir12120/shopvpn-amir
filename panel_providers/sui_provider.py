@@ -128,7 +128,7 @@ class SUIProvider(BasePanelProvider):
             "links": [],
             "volume": int(volume_gb * (1024 ** 3)),
             "expiry": int(time.time() + duration_days * 86400) if duration_days else 0,
-            "desc": "ساخته‌شده توسط ShopVPN (کانفیگ شخصی)",
+            "desc": "ساخته‌شده توسط MY-VPN (کانفیگ شخصی)",
         }
         async with self._session() as session:
             listing = await self._api(session, "GET", "clients", "دریافت لیست کاربران")

@@ -198,7 +198,7 @@ class MarzbanProvider(BasePanelProvider):
             "inbounds": json.loads(inbounds) if isinstance(inbounds, str) else inbounds,
             "data_limit": int(volume_gb * (1024 ** 3)),  # 0 = نامحدود (استاندارد Marzban)
             "expire": (int(time.time() + duration_days * 86400)) if duration_days and not start_on_first_use else 0,  # on-hold زمان را بعد از اولین اتصال شروع می‌کند
-            "note": "ساخته‌شده توسط ShopVPN (کانفیگ شخصی)",
+            "note": "ساخته‌شده توسط MY-VPN (کانفیگ شخصی)",
             "data_limit_reset_strategy": "no_reset",
             "status": "on_hold" if start_on_first_use and duration_days else "active",
         }

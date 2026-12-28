@@ -47,12 +47,14 @@ class WuiSendZipTests(unittest.IsolatedAsyncioTestCase):
             files = await delivery_extras.collect_vpn_files(db, "https://x/s/t")
         return files, provider
 
-    async def test_default_off_sends_extracted_files(self):
+    async def test_default_off_sends_no_files(self):
+        # New policy: a W-UI panel with ZIP disabled sends neither ZIP nor loose files.
         for server in ({"panel_type": "wui", "wui_send_zip": 0}, {"panel_type": "wui", "wui_send_zip": None},
                        {"panel_type": "wui"}):
             files, provider = await self._collect(server)
-            self.assertEqual([f["filename"] for f in files], ["a.conf", "b.ovpn"])
+            self.assertEqual(files, [])
             provider.get_config_zip.assert_not_awaited()
+            provider.get_config_files.assert_not_awaited()
 
     async def test_on_sends_zip_only(self):
         files, provider = await self._collect({"panel_type": "wui", "wui_send_zip": 1})

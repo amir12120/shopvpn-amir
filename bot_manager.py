@@ -8,6 +8,7 @@
 """
 
 import asyncio
+from abandoned_reminder import abandoned_reminder_loop
 import bot_profile
 import hashlib
 import logging
@@ -471,6 +472,21 @@ class BotManager:
         except Exception:
             logger.warning("ست‌کردن Menu Button ناموفق بود.", exc_info=True)
 
+    async def _apply_brand_photo(self, bot: Bot, db) -> None:
+        """عکس پروفایل ربات را یک‌بار از لوگوی MY-VPN ثبت می‌کند (اگر Bot API پشتیبانی کند)."""
+        try:
+            if not bot_profile.profile_photo_pending(db):
+                return
+            setter = getattr(bot, "set_my_profile_photo", None)
+            if setter is None:
+                return
+            from aiogram.types import FSInputFile, InputProfilePhotoStatic
+            await setter(InputProfilePhotoStatic(photo=FSInputFile(bot_profile.profile_photo_path())))
+            await asyncio.to_thread(bot_profile.mark_profile_photo_applied, db)
+            logger.info("عکس پروفایل ربات MY-VPN روی تلگرام ثبت شد.")
+        except Exception:
+            logger.warning("ثبت عکس پروفایل ربات ناموفق بود.", exc_info=True)
+
     async def start_bot(self, token: str, db_path: str, owner_id: int, is_main_bot: bool = False) -> bool:
         """یک بات جدید (اصلی یا نمایندگی) را با دیتابیس مستقل خودش راه‌اندازی می‌کند.
         اگر توکن از قبل در حال اجرا باشد، کاری نمی‌کند و False برمی‌گرداند."""
@@ -622,6 +638,7 @@ class BotManager:
             await bot_profile.apply_profile(token, db)
         except Exception:
             logger.warning("اعمال پروفایل ربات هنگام استارت ناموفق بود.", exc_info=True)
+        await self._apply_brand_photo(bot, db)
         reminder_task = asyncio.create_task(renewal_reminder_loop(bot, db))
         connect_alert_task = asyncio.create_task(connect_alert_loop(bot, db))
         churn_offer_task = asyncio.create_task(churn_offer_loop(bot, db))
@@ -644,6 +661,7 @@ class BotManager:
         lottery_task = asyncio.create_task(lottery_loop(bot, db))
         reseller_expiry_task = asyncio.create_task(db.reseller_expiry_loop(bot))
         signup_gift_task = asyncio.create_task(signup_gift_loop(bot, db))
+        abandoned_task = asyncio.create_task(abandoned_reminder_loop(bot, db))
         welcome_gift_task = asyncio.create_task(welcome_gift_loop(bot, db)) if full_access else None
         if full_access and not is_main_bot:
             import userbot as _userbot
@@ -671,7 +689,7 @@ class BotManager:
             "panel_health_task": panel_health_task, "payg_task": payg_task, "cron_task": cron_task, "daily_report_task": daily_report_task,
             "scheduled_broadcast_task": scheduled_broadcast_task, "channel_post_task": channel_post_task,
             "cleanup_task": cleanup_task, "limit_sync_task": limit_sync_task, "lottery_task": lottery_task,
-            "reseller_expiry_task": reseller_expiry_task, "signup_gift_task": signup_gift_task, "welcome_gift_task": welcome_gift_task,
+            "reseller_expiry_task": reseller_expiry_task, "signup_gift_task": signup_gift_task, "abandoned_task": abandoned_task, "welcome_gift_task": welcome_gift_task,
             "gift_expiry_task": gift_expiry_task, "audit_task": audit_task,
             "season_task": season_task, "quiz_task": quiz_task, "update_check_task": update_check_task,
             "userbot_task": userbot_task, "leak_dedicated_task": leak_dedicated_task,
@@ -684,7 +702,7 @@ class BotManager:
         "reminder_task", "connect_alert_task", "churn_offer_task", "backup_task",
         "scheduled_broadcast_task", "channel_post_task", "cache_refresh_task", "temp_msg_task",
         "extra_gateway_task", "panel_health_task", "payg_task", "cron_task", "daily_report_task",
-        "cleanup_task", "limit_sync_task", "lottery_task", "reseller_expiry_task", "signup_gift_task", "welcome_gift_task",
+        "cleanup_task", "limit_sync_task", "lottery_task", "reseller_expiry_task", "signup_gift_task", "welcome_gift_task", "abandoned_task",
         "gift_expiry_task", "audit_task", "season_task", "quiz_task", "update_check_task",
         "userbot_task", "leak_dedicated_task",
     )

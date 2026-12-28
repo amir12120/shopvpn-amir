@@ -1,6 +1,6 @@
-# 🛰️ ShopVPN Amir
+# 🛡️ MY-VPN
 
-A personal, standalone fork of [ShopVPN](https://github.com/mehdirafatpanah/Shopvpn) for selling and managing VPN/SSH services through Telegram.
+MY-VPN is a personal VPN/SSH shop run on a customized, standalone fork of [ShopVPN](https://github.com/mehdirafatpanah/Shopvpn) for selling and managing VPN/SSH services through Telegram.
 
 - **Repository:** <https://github.com/amir12120/shopvpn-amir>
 - **Default branch:** `main`

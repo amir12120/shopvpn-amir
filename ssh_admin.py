@@ -58,7 +58,7 @@ async def _run(args):
                              "allow_insecure_http": bool(args.allow_insecure_http)})
             _json({"ok": True, "node_id": node_id, "status": "pending",
                    "secret_ref": f"env:{args.secret_env}",
-                   "note": "توکن را در environment سرویس ShopVPN تنظیم کنید؛ مقدار خام در دیتابیس ذخیره نشده است."})
+                   "note": "توکن را در environment سرویس MY-VPN تنظیم کنید؛ مقدار خام در دیتابیس ذخیره نشده است."})
         elif cmd == "test-node":
             node = _node(db, args.node_id)
             provider = get_ssh_provider(node, secret_resolver=_env_secret_resolver)

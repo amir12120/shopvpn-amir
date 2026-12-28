@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>پنل مدیریت ShopVPN</title>
+<title>پنل مدیریت MY-VPN</title>
 
 <!-- PWA: قابلیت نصب روی هوم‌اسکرین (اندروید + آیفون). href با ?b=... همان
      صفحه ست می‌شود تا بعد از نصب، آیکون به پنل همان نماینده باز شود. -->
@@ -14,7 +14,7 @@
 <!-- آیفون (سافاری از manifest.json پشتیبانی کامل ندارد؛ این متاتگ‌ها لازم‌اند) -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="ShopVPN">
+<meta name="apple-mobile-web-app-title" content="MY-VPN">
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 
 <!--SV_FONTS_START-->
@@ -56,7 +56,7 @@
 <script>
 (function(){
   const dict = {
-    "پنل مدیریت ShopVPN":"ShopVPN Admin Panel",
+    "پنل مدیریت MY-VPN":"MY-VPN Admin Panel",
     "برای ورود، اطلاعات حساب پنل وب را وارد کن":"Enter your web panel credentials to sign in",
     "یوزرنیم":"Username","پسورد":"Password","ورود":"Sign in",
     "راه‌اندازی پنل نمایندگی":"Reseller panel setup",
@@ -128,8 +128,8 @@
 <div id="login-screen" class="login-screen">
   <form id="login-form" class="login-card">
     <div class="login-brand">
-      <div class="login-logo">SV</div>
-      <h1 id="login-title">پنل مدیریت ShopVPN</h1>
+      <div class="login-logo"><img src="/assets/brand-logo.png" alt="MY-VPN"></div>
+      <h1 id="login-title">پنل مدیریت MY-VPN</h1>
       <p id="login-subtitle">برای ورود، اطلاعات حساب پنل وب را وارد کن</p>
     </div>
     <label class="field">
@@ -149,7 +149,7 @@
 <div id="setup-screen" class="login-screen" hidden>
   <form id="setup-form" class="login-card">
     <div class="login-brand">
-      <div class="login-logo">SV</div>
+      <div class="login-logo"><img src="/assets/brand-logo.png" alt="MY-VPN"></div>
       <h1>راه‌اندازی پنل نمایندگی</h1>
       <p id="setup-subtitle">یک یوزرنیم و پسورد برای پنل وب خودت انتخاب کن</p>
     </div>
@@ -172,9 +172,9 @@
 <div id="app" class="app" hidden>
   <aside class="sidebar">
     <div class="sidebar-brand">
-      <div class="brand-mark">SV</div>
+      <div class="brand-mark"><img src="/assets/brand-logo.png" alt="MY-VPN"></div>
       <div class="brand-text">
-        <strong>ShopVPN</strong>
+        <strong>MY-VPN</strong>
         <span>پنل مدیریت</span>
       </div>
     </div>

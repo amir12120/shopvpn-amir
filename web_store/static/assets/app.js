@@ -100,7 +100,7 @@
     user: null,
     catalog: null,
     cfg: { turnstile_site_key: "", email_enabled: false },
-    brand: { name: "ShopVPN", logo: "", tagline: "", color: "" },
+    brand: { name: "MY-VPN", logo: "/assets/brand-logo.png", tagline: "", color: "" },
     custom: {},
     next: ""
   };
@@ -325,7 +325,7 @@
     if (b.store_name) S.brand.name = b.store_name;
     if (b.logo != null) S.brand.logo = b.logo;
     if (b.tagline != null) S.brand.tagline = b.tagline;
-    var name = S.brand.name || "ShopVPN";
+    var name = S.brand.name || "MY-VPN";
     $("brandName").textContent = name;
     $("footName").textContent = name;
     $("brand").setAttribute("aria-label", name);
@@ -443,7 +443,7 @@
     v.textContent = "";
     v.appendChild(node);
     v.classList.add("page-enter");
-    var base = S.brand.name || "ShopVPN";
+    var base = S.brand.name || "MY-VPN";
     document.title = title ? title + " | " + base : base;
     window.scrollTo(0, 0);
   }
@@ -580,7 +580,7 @@
       node: node,
       start: function () {
         try {
-          ctl = window.ShopVPNCinema.mount({ host: node, lang: lang, t: t, fmt: fmt, word: S.brand.name || "ShopVPN" });
+          ctl = window.ShopVPNCinema.mount({ host: node, lang: lang, t: t, fmt: fmt, word: S.brand.name || "MY-VPN" });
         } catch (e) { ctl = null; }
         if (ctl) return;
         classic = buildClassicHero("particles");
@@ -618,7 +618,7 @@
     return {
       node: node,
       start: function () {
-        var opts = { scene: scene, stage: stage, canvas: canvas, copy: copy, word: S.brand.name || "ShopVPN" };
+        var opts = { scene: scene, stage: stage, canvas: canvas, copy: copy, word: S.brand.name || "MY-VPN" };
         if (mode === "particles" && window.ShopVPNHeroScene) {
           try { sceneCtl = window.ShopVPNHeroScene.mount(opts); } catch (e) { sceneCtl = null; }
           return;
@@ -821,7 +821,7 @@
   function storefrontHighlights() {
     var faMode = lang === "fa";
     var data = faMode ? {
-      eyebrow:"چرا ShopVPN؟", title:"یک فروشگاه VPN که برای خرید سریع ساخته شده", sub:"همه‌چیز ساده است: پلن را انتخاب کن، پرداخت کن و سرویس را همان لحظه تحویل بگیر.",
+      eyebrow:"چرا MY-VPN؟", title:"یک فروشگاه VPN که برای خرید سریع ساخته شده", sub:"همه‌چیز ساده است: پلن را انتخاب کن، پرداخت کن و سرویس را همان لحظه تحویل بگیر.",
       cards:[
         ["⚡","تحویل فوری","بعد از تأیید پرداخت، لینک اشتراک مستقیم داخل حساب تو قرار می‌گیرد."],
         ["🛡️","حریم خصوصی","لینک اشتراک شخصی است و فقط برای حساب خودت نمایش داده می‌شود."],

@@ -54,10 +54,10 @@ async def main():
                 try:
                     await notice_bot.send_message(
                         OWNER_ID,
-                        "🌐 انتقال ShopVPN به سرور جدید تشخیص داده شد.\n"
+                        "🌐 انتقال MY-VPN به سرور جدید تشخیص داده شد.\n"
                         "برای واردکردن دامنه‌ها و آدرس‌های جدید و ذخیره در .env، روی سرور اجرا کن:\n"
                         "`python server_migration.py --pending`\n"
-                        "بعد از تکمیل، سرویس‌های ShopVPN را restart کن. کلیدها و توکن‌های محرمانه باید "
+                        "بعد از تکمیل، سرویس‌های MY-VPN را restart کن. کلیدها و توکن‌های محرمانه باید "
                         "روی سرور مقصد جداگانه تنظیم شوند.",
                         parse_mode="Markdown",
                     )

@@ -196,10 +196,10 @@ def send_email_code(email: str, code: str) -> None:
     if not host or not sender or not user or not password:
         raise RuntimeError("email_not_configured")
     msg = EmailMessage()
-    msg["Subject"] = "ShopVPN - Email verification code"
+    msg["Subject"] = "MY-VPN - Email verification code"
     msg["From"] = sender
     msg["To"] = email
-    msg.set_content(f"Your ShopVPN verification code is: {code}\n\nIt expires in 10 minutes. If you did not request this, ignore this email.")
+    msg.set_content(f"Your MY-VPN verification code is: {code}\n\nIt expires in 10 minutes. If you did not request this, ignore this email.")
     if use_ssl:
         with smtplib.SMTP_SSL(host, port, timeout=15) as smtp:
             smtp.login(user, password); smtp.send_message(msg)

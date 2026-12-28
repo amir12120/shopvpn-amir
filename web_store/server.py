@@ -60,13 +60,13 @@ PAGE_META = {
     "fa": {
         "lang": "fa",
         "dir": "rtl",
-        "title": "ShopVPN | خرید سریع سرویس VPN",
+        "title": "MY-VPN | خرید سریع سرویس VPN",
         "desc": "پلن را انتخاب کن، پرداخت کن و لینک اشتراک را همان لحظه بگیر. بدون نیاز به نصب برنامه‌ی تلگرام برای خرید.",
     },
     "en": {
         "lang": "en",
         "dir": "ltr",
-        "title": "ShopVPN | Buy a VPN plan in a minute",
+        "title": "MY-VPN | Buy a VPN plan in a minute",
         "desc": "Pick a plan, pay, and get your subscription link right away. No Telegram app needed to buy.",
     },
 }
@@ -83,11 +83,7 @@ SCENE_MODES = {
 }
 DEFAULT_SCENE_MODE = "cinema"
 # فاوآیکون پیش‌فرض (SVG درون‌خطی)؛ اگر ادمین آدرس HTTPS تنظیم کند جایگزین می‌شود.
-DEFAULT_FAVICON = (
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E"
-    "%3Crect width='64' height='64' rx='16' fill='%23070A1A'/%3E"
-    "%3Cpath d='M12 44C24 12 40 52 52 20' fill='none' stroke='%2335E6CB' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E"
-)
+DEFAULT_FAVICON = "/assets/favicon.png"
 
 
 def _scene_settings(request: Request) -> dict:
@@ -128,7 +124,7 @@ def _mount_core_routes(target: FastAPI) -> None:
         log.error("مسیرهای زیر در مینی‌اپ پیدا نشدند و در فروشگاه وب فعال نیستند: %s", sorted(missing))
 
 
-app = FastAPI(title="ShopVPN Web Store", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="MY-VPN Web Store", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def _preview_ancestors() -> list:

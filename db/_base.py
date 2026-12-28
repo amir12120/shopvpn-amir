@@ -239,6 +239,7 @@ class DatabaseBase:
                     phone_verified INTEGER DEFAULT 0,
                     referral_fraud_suspended INTEGER DEFAULT 0,
                     signup_gift_given INTEGER DEFAULT 0,
+                    purchase_music TEXT DEFAULT '',
                     joined_at TEXT DEFAULT CURRENT_TIMESTAMP
                 );
 
@@ -1750,7 +1751,40 @@ class DatabaseBase:
             for k, v in DEFAULT_SETTINGS.items():
                 c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
+            # MY-VPN rebrand: نصب‌های قدیمی که مقدارهای پیش‌فرض قبلی را دست‌نخورده دارند
+            # (ادمین آن‌ها را ویرایش نکرده) به مقدارهای پیش‌فرض تازه منتقل می‌شوند.
+            c.execute(
+                "UPDATE settings SET value=? WHERE key='store_name' AND value IN ('⚡ SHOP VPN','SHOP VPN','ShopVPN')",
+                (DEFAULT_SETTINGS["store_name"],),
+            )
+            c.execute(
+                "UPDATE settings SET value=? WHERE key='welcome_text' AND value=?",
+                (
+                    DEFAULT_SETTINGS["welcome_text"],
+                    "👋 به فروشگاه کانفیگ V2Ray خوش آمدید!\nاز منوی زیر یکی از گزینه‌ها را انتخاب کنید.",
+                ),
+            )
+            c.execute(
+                "UPDATE settings SET value=? WHERE key='miniapp_banner_text' AND value=?",
+                (DEFAULT_SETTINGS["miniapp_banner_text"], "اتصال امن و پایدار برقرار است"),
+            )
+
             self._migrate_columns(conn)
+
+            c.execute("CREATE TABLE IF NOT EXISTS cart_items (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                      "user_id INTEGER NOT NULL, product_id INTEGER NOT NULL, quantity INTEGER NOT NULL, "
+                      "UNIQUE(user_id, product_id))")
+            c.execute("CREATE TABLE IF NOT EXISTS order_cart_items (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                      "order_id INTEGER NOT NULL, product_id INTEGER NOT NULL, quantity INTEGER NOT NULL, "
+                      "base_price INTEGER NOT NULL, tier_discount INTEGER NOT NULL DEFAULT 0, "
+                      "discount_amount INTEGER NOT NULL DEFAULT 0, user_limit INTEGER)")
+            for table, column, ddl in (("cart_items", "config_name", "TEXT"), ("cart_items", "users", "INTEGER"),
+                                       ("order_cart_items", "config_name", "TEXT")):
+                if not self._column_exists(conn, table, column):
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+            from .purchase_intents import SCHEMA as INTENT_SCHEMA
+            for statement in INTENT_SCHEMA:
+                c.execute(statement)
 
             # Keep a manifest row for every known language. The manifest is the
             # versioned source-of-truth for automatic translation synchronization.
@@ -1996,6 +2030,9 @@ class DatabaseBase:
 
     def _migrate_columns(self, conn):
         self._migrate_test_config_plans(conn)
+        # انتخاب موسیقی حین خرید برای هر کاربر (خالی = پیش‌فرض، off = بدون موسیقی)
+        if self._column_exists(conn, "users", "id") and not self._column_exists(conn, "users", "purchase_music"):
+            conn.execute("ALTER TABLE users ADD COLUMN purchase_music TEXT DEFAULT ''")
         if self._column_exists(conn, "ticket_departments", "id") and not self._column_exists(conn, "ticket_departments", "emoji"):
             conn.execute("ALTER TABLE ticket_departments ADD COLUMN emoji TEXT NOT NULL DEFAULT ''")
         if self._column_exists(conn, "ticket_departments", "id") and not self._column_exists(conn, "ticket_departments", "button_color"):
@@ -2154,6 +2191,10 @@ class DatabaseBase:
             ("discount_codes", "product_ids", "TEXT"),
             ("discount_codes", "auto_disabled", "INTEGER DEFAULT 0"),
             ("products", "duration_days", "INTEGER DEFAULT 30"),
+            ("products", "refund_policy", "TEXT"),
+            ("custom_configs", "refund_policy", "TEXT"),
+            ("node_subscriptions", "refund_policy", "TEXT"),
+            ("ssh_accounts", "delete_pending", "INTEGER DEFAULT 0"),
             ("users", "test_limit_override", "INTEGER"),
             ("welcome_gift_queue", "result_json", "TEXT"),
             ("welcome_gift_queue", "option_id", "INTEGER"),
@@ -2384,6 +2425,9 @@ class DatabaseBase:
             # استفاده می‌کند (مثل تمدید) تا همه‌ی روش‌های پرداخت بدون تغییر کار کنند؛
             # lootbox_type_id به lootbox_types اشاره می‌کند و quantity تعداد صندوق است.
             ("orders", "lootbox_type_id", "INTEGER"),
+            # سبد خرید: سفارش مادر (product_id=0) و سفارش‌های تقسیم‌شده از آن
+            ("orders", "is_cart", "INTEGER NOT NULL DEFAULT 0"),
+            ("orders", "cart_parent_id", "INTEGER"),
             ("orders", "renewal_target_kind", "TEXT"),
             ("orders", "renewal_target_id", "INTEGER"),
             ("orders", "renewal_mode", "TEXT"),

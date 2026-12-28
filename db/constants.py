@@ -148,7 +148,7 @@ WALLET_TOPUP_PROMPT_DEFAULT = (
 
 
 DEFAULT_SETTINGS = {
-    "welcome_text": "👋 به فروشگاه کانفیگ V2Ray خوش آمدید!\nاز منوی زیر یکی از گزینه‌ها را انتخاب کنید.",
+    "welcome_text": "👋 به فروشگاه MY-VPN خوش آمدید!\nاز منوی زیر یکی از گزینه‌ها را انتخاب کنید.",
     "btn_buy": "🛒 خرید کانفیگ",
     "btn_test": "🧪 کانفیگ تست رایگان",
     "btn_contact": "📞 ارتباط با پشتیبانی",
@@ -239,8 +239,21 @@ DEFAULT_SETTINGS = {
     "main_menu_reply_enabled": "1",
     "main_menu_inline_enabled": "0",
     "main_menu_columns": "1",
-    "store_name": "⚡ SHOP VPN",
-    "miniapp_banner_text": "اتصال امن و پایدار برقرار است",
+    "store_name": "MY-VPN",
+    "miniapp_banner_text": "اتصال امن و پرسرعت با MY-VPN",
+    # پروفایل ربات (MY-VPN): توضیحات قبل از Start و توضیح کوتاه صفحه‌ی پروفایل.
+    "bot_desc_fa": (
+        "🚀 MY-VPN | فروشگاه اینترنتی VPN\n"
+        "کانفیگ V2Ray و سرویس‌های پرسرعت با تحویل آنی، تمدید آسان و پشتیبانی واقعی.\n"
+        "همین حالا از منوی ربات، خرید خود را شروع کنید."
+    ),
+    "bot_desc_en": (
+        "🚀 MY-VPN | Your VPN store\n"
+        "Fast V2Ray configs and secure connections with instant delivery, easy renewals and real support.\n"
+        "Start your order from the bot menu right now."
+    ),
+    "bot_short_desc_fa": "🚀 MY-VPN | خرید سریع VPN با تحویل آنی و پشتیبانی واقعی",
+    "bot_short_desc_en": "🚀 MY-VPN | Fast VPN shopping with instant delivery and real support",
     "miniapp_theme": "clean-light",
     # فروشگاه وب: حالت سه‌بعدی صفحه‌ی اصلی (off/cinema/particles/globe/network/tunnel/waves)
     "web_3d_mode": "cinema",

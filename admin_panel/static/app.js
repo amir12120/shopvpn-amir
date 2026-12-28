@@ -13,7 +13,7 @@ function stopSupportPoll() { if (SUPPORT_POLL_TIMER) { clearInterval(SUPPORT_POL
 const THEMES = [
   {
     id: 'enterprise',
-    name: 'ShopVPN Enterprise',
+    name: 'MY-VPN Enterprise',
     desc: 'رسمی، منسجم و مناسب پنل مدیریتی حرفه‌ای',
     ready: true,
     supportsMode: true,
@@ -557,7 +557,7 @@ function applyResellerTierChrome() {
   const title = $('#page-title');
   if (title && CURRENT_TAB === 'dashboard') title.textContent = `${p.tier_icon || '🥇'} پنل ${p.tier_title || 'نمایندگی'}`;
   const brand = $('.sidebar-brand .brand-text');
-  if (brand) brand.innerHTML = `<strong>${esc(p.tier_title || 'نمایندگی')}</strong><span>پنل اختصاصی ShopVPN</span>`;
+  if (brand) brand.innerHTML = `<strong>${esc(p.tier_title || 'نمایندگی')}</strong><span>پنل اختصاصی MY-VPN</span>`;
 }
 
 /* ---- وضعیت منو: گروه‌های جمع‌شده + عبارت جستجو ---- */
@@ -1223,6 +1223,8 @@ $('#logout-btn').addEventListener('click', async () => {
 function content() { return $('#content'); }
 function setContent(html) { content().innerHTML = html; }
 
+
+
 async function renderPage(tab) {
   setContent('<div class="loading">در حال بارگذاری...</div>');
   try {
@@ -1769,7 +1771,7 @@ async function renderLinksSSL() {
       <p>مدیریت آدرس‌های عمومی سرویس‌ها و گواهی‌های HTTPS از یک محل</p></div></section>
     <div class="card">
       <h3>آدرس‌های سرویس‌ها</h3>
-      <p class="card-sub">آدرس‌ها باید به دامنه‌ای اشاره کنند که DNS و Reverse Proxy آن از قبل به سرور ShopVPN هدایت شده باشد.</p>
+      <p class="card-sub">آدرس‌ها باید به دامنه‌ای اشاره کنند که DNS و Reverse Proxy آن از قبل به سرور MY-VPN هدایت شده باشد.</p>
       <div class="form-grid">
         <label class="field"><span>لینک ساب مرکزی</span><input class="input" id="lm-dsub" dir="ltr" value="${esc(u.dedicated_sub_url || '')}" placeholder="https://sub.example.com"></label>
         <label class="field"><span>آدرس وب‌شاپ</span><input class="input" id="lm-shop" dir="ltr" value="${esc(u.web_shop_url || '')}" placeholder="https://shop.example.com"></label>
@@ -5753,6 +5755,21 @@ function productProvisionFieldsHtml(panelServers, sshNodes = [], prefill = null)
 }
 
 // «قوانین تمدید کامل» هر محصول (renewal_rules.py در بک‌اند). پیش‌فرض‌ها رفتار قبلی را حفظ می‌کنند.
+function refundPolicyOf(p) {
+  try { return JSON.parse(p?.refund_policy || '{}') || {}; } catch (e) { return {}; }
+}
+
+function refundPolicyHtml(prefill) {
+  const r = refundPolicyOf(prefill);
+  const num = (id, label, value, min, step) => `<label class="field"><span>${label}</span><input class="input" type="number" id="${id}" min="${min}" step="${step}" value="${Number(value || 0)}"></label>`;
+  const basis = [['max', 'بیشترینِ حجم یا زمان'], ['sum', 'جمع حجم و زمان'], ['volume', 'فقط حجم'], ['time', 'فقط زمان']];
+  return `<div class="card-sub" style="margin-top:10px">🛡 مرجوعی هوشمند (۰ = خاموش؛ برای محصول تک‌پنلی، چندپنلی، نودی و ترکیبی؛ فقط خریدهای بعدی)</div>
+    ${num('prod-refund-full', 'بازگشت کامل وجه تا چند ساعت', r.full_hours, 0, 1)}
+    ${num('prod-refund-maxgb', 'سقف مصرف برای بازگشت کامل (گیگ، ۰ = بدون سقف)', r.full_max_gb, 0, 'any')}
+    ${num('prod-refund-usage', 'بازگشت با کسر مصرف تا چند ساعت (۱- = تا پایان سرویس)', r.usage_hours, -1, 1)}
+    <label class="field"><span>مبنای کسر</span><select class="input" id="prod-refund-basis">${basis.map(([k, t]) => `<option value="${k}" ${r.basis === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+}
+
 function renewRulesHtml(prefill) {
   const v = (k, d) => (prefill && prefill[k] != null ? Number(prefill[k]) : d);
   const reset = v('renew_reset', 0) === 1;
@@ -5764,6 +5781,7 @@ function renewRulesHtml(prefill) {
     ${row('prod-renew-reset', 'ریست کامل بعد از تمدید', reset, 'حجم و زمان باقیمانده حذف و فقط بسته‌ی جدید اعمال می‌شود.')}
     ${row('prod-renew-carry-volume', 'انتقال حجم باقیمانده', !reset && v('renew_carry_volume', 1) === 1, 'حجم باقیمانده به محصول جدید اضافه می‌شود.', reset)}
     ${row('prod-renew-carry-time', 'انتقال زمان باقیمانده', !reset && v('renew_carry_time', 1) === 1, 'روزهای باقیمانده به محصول جدید اضافه می‌شود.', reset)}
+    ${refundPolicyHtml(prefill)}
   </div>`;
 }
 
@@ -5787,6 +5805,12 @@ function collectRenewRules(b) {
     renew_reset: reset ? 1 : 0,
     renew_carry_volume: !reset && $('#prod-renew-carry-volume', b).checked ? 1 : 0,
     renew_carry_time: !reset && $('#prod-renew-carry-time', b).checked ? 1 : 0,
+    refund_policy: {
+      full_hours: Number($('#prod-refund-full', b).value) || 0,
+      full_max_gb: Number($('#prod-refund-maxgb', b).value) || 0,
+      usage_hours: Number($('#prod-refund-usage', b).value) || 0,
+      basis: $('#prod-refund-basis', b).value,
+    },
   };
 }
 
@@ -9963,7 +9987,7 @@ function doctorDNSAutoBoxHtml() {
   return `
     <div class="card" style="padding:12px">
       <b>🔐 اتصال و راه‌اندازی خودکار Doctor DNS</b>
-      <p class="card-sub">اطلاعات SSH فقط برای همین عملیات در حافظه استفاده می‌شود. ShopVPN روی سرور موجود کلید API ادمین اختصاصی و محدود به IP خروجی خودش می‌سازد؛ رمز SSH ذخیره نمی‌شود.</p>
+      <p class="card-sub">اطلاعات SSH فقط برای همین عملیات در حافظه استفاده می‌شود. MY-VPN روی سرور موجود کلید API ادمین اختصاصی و محدود به IP خروجی خودش می‌سازد؛ رمز SSH ذخیره نمی‌شود.</p>
       <div class="form-grid">
         <input class="input" id="p-dd-host" placeholder="IP یا دامنه سرور Doctor DNS" dir="ltr">
         <input class="input" id="p-dd-port" type="number" min="1" max="65535" value="22" placeholder="پورت SSH">
@@ -9987,7 +10011,7 @@ function wireDoctorDNSAutoBox(root, close) {
     if (!name || !host || (!password && !private_key)) return toast('نام، IP سرور و رمز SSH یا کلید خصوصی را وارد کنید.', true);
     if (!v('#p-dd-user')) return toast('نام کاربری SSH را وارد کنید.', true);
     btn.disabled = true; btn.textContent = 'در حال بررسی و اتصال...';
-    logEl.style.display = 'block'; logEl.textContent = '۱. اتصال SSH\n۲. بررسی نصب و نسخه Doctor DNS\n۳. ساخت کلید API ادمین محدودشده\n۴. تست API و قابلیت تنظیم دستگاه‌ها\n۵. ثبت پنل در ShopVPN';
+    logEl.style.display = 'block'; logEl.textContent = '۱. اتصال SSH\n۲. بررسی نصب و نسخه Doctor DNS\n۳. ساخت کلید API ادمین محدودشده\n۴. تست API و قابلیت تنظیم دستگاه‌ها\n۵. ثبت پنل در MY-VPN';
     try {
       const r = await apiPost('/panel-servers/doctordns/auto-setup', {
         name, host, ssh_port: Number(v('#p-dd-port')) || 22,
@@ -9999,7 +10023,7 @@ function wireDoctorDNSAutoBox(root, close) {
       close(); renderPanels();
     } catch (err) {
       handleErr(err);
-      logEl.textContent = (err?.message || String(err)) + '\n\nرمز SSH در ShopVPN ذخیره نشده است.';
+      logEl.textContent = (err?.message || String(err)) + '\n\nرمز SSH در MY-VPN ذخیره نشده است.';
     } finally {
       btn.disabled = false; btn.textContent = 'بررسی سرور و اتصال خودکار';
     }
@@ -10310,15 +10334,15 @@ function sshHostsModal(node, reload) {
 function renderSSHInstall() {
   setContent(`
     <div class="hero" style="margin-bottom:16px"><div><h2>🧩 نصب نود SSH</h2><p class="card-sub">این بسته را فقط روی سرور مقصدی اجرا کن که قرار است نود SSH باشد؛ روی سرور اصلی بات یا پنل اجرا نکن.</p></div><button class="btn btn-primary" id="ssh-install-download">⬇️ دانلود بسته نصب</button></div>
-    <div class="card"><h3>۱. دانلود و انتقال بسته</h3><p>بسته فقط شامل Agent و فایل‌های سرویس موردنیاز نود است، نه کل پروژه ShopVPN. ابتدا آن را دانلود کن و سپس به سرور مقصد منتقل کن.</p>
-      <pre class="mono" style="white-space:pre-wrap;overflow-wrap:anywhere">scp ShopVPN-SSH-Node.zip root@NODE_IP:/root/</pre>
+    <div class="card"><h3>۱. دانلود و انتقال بسته</h3><p>بسته فقط شامل Agent و فایل‌های سرویس موردنیاز نود است، نه کل پروژه MY-VPN. ابتدا آن را دانلود کن و سپس به سرور مقصد منتقل کن.</p>
+      <pre class="mono" style="white-space:pre-wrap;overflow-wrap:anywhere">scp MY-VPN-SSH-Node.zip root@NODE_IP:/root/</pre>
       <p class="card-sub">به‌جای <code>NODE_IP</code> آدرس IP سرور مقصد را قرار بده. دستور scp را از کامپیوتر خودت اجرا کن.</p>
     </div>
     <div class="card" style="margin-top:16px"><h3>۲. نصب روی سرور مقصد</h3><p>با SSH وارد همان سرور مقصد شو و دستورات زیر را اجرا کن:</p>
       <pre id="ssh-install-commands" class="mono" style="white-space:pre-wrap;overflow-wrap:anywhere">apt-get update
 apt-get install -y unzip
 mkdir -p /opt/shopvpn-deploy
-unzip -o /root/ShopVPN-SSH-Node.zip -d /opt/shopvpn-deploy
+unzip -o /root/MY-VPN-SSH-Node.zip -d /opt/shopvpn-deploy
 cd /opt/shopvpn-deploy
 bash deploy/install-shopvpn-ssh-agent.sh</pre>
       <button class="btn" id="ssh-install-copy">کپی دستورات نصب</button>
@@ -10326,7 +10350,7 @@ bash deploy/install-shopvpn-ssh-agent.sh</pre>
     <div class="card" style="margin-top:16px"><h3>۳. بررسی نصب</h3><pre class="mono" style="white-space:pre-wrap;overflow-wrap:anywhere">systemctl status shopvpn-ssh-agent --no-pager
 curl -i http://127.0.0.1:8765/health
 ss -lntp | grep 8765</pre></div>
-    <div class="card" style="margin-top:16px;border-inline-start:4px solid var(--warning, #d97706)"><h3>⚠️ قبل از استفاده</h3><ul><li>نصب‌کننده تنظیمات OpenSSH را برای محدودکردن حساب‌های ShopVPN تغییر می‌دهد و قبل از اعمال تغییر، صحت پیکربندی را بررسی می‌کند. نشست SSH فعلی را نبند و کنسول اضطراری VPS را در دسترس داشته باش.</li><li>Agent به‌صورت پیش‌فرض فقط روی <code>127.0.0.1:8765</code> گوش می‌دهد؛ پورت آن را مستقیم روی اینترنت عمومی باز نکن. برای اتصال امن از شبکه خصوصی/WireGuard یا پراکسی TLS محدودشده به IP سرور اصلی استفاده کن.</li><li>حسابداری ترافیک در شروع خاموش است. تا وقتی شمارنده‌ها را با انتقال آزمایشی بررسی نکرده‌ای، سرویس حجمی SSH نفروش.</li><li>این نصب‌کننده برای Debian/Ubuntu است. پس از نصب، از «نودها و سهمیه SSH» نود را ثبت و اتصال را تست کن.</li></ul></div>
+    <div class="card" style="margin-top:16px;border-inline-start:4px solid var(--warning, #d97706)"><h3>⚠️ قبل از استفاده</h3><ul><li>نصب‌کننده تنظیمات OpenSSH را برای محدودکردن حساب‌های MY-VPN تغییر می‌دهد و قبل از اعمال تغییر، صحت پیکربندی را بررسی می‌کند. نشست SSH فعلی را نبند و کنسول اضطراری VPS را در دسترس داشته باش.</li><li>Agent به‌صورت پیش‌فرض فقط روی <code>127.0.0.1:8765</code> گوش می‌دهد؛ پورت آن را مستقیم روی اینترنت عمومی باز نکن. برای اتصال امن از شبکه خصوصی/WireGuard یا پراکسی TLS محدودشده به IP سرور اصلی استفاده کن.</li><li>حسابداری ترافیک در شروع خاموش است. تا وقتی شمارنده‌ها را با انتقال آزمایشی بررسی نکرده‌ای، سرویس حجمی SSH نفروش.</li><li>این نصب‌کننده برای Debian/Ubuntu است. پس از نصب، از «نودها و سهمیه SSH» نود را ثبت و اتصال را تست کن.</li></ul></div>
   `);
   $('#ssh-install-download')?.addEventListener('click', async e => {
     const btn=e.currentTarget; btn.disabled=true;
@@ -10334,7 +10358,7 @@ ss -lntp | grep 8765</pre></div>
       const res=await fetch('/api/ssh/install-package',{credentials:'include'});
       if(res.status===401){showLogin();throw new Error('نشست پنل منقضی شده است.');}
       if(!res.ok){const d=await res.json().catch(()=>({}));throw new Error(formatApiError(d.detail||'دانلود بسته نصب ناموفق بود.'));}
-      const blob=await res.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='ShopVPN-SSH-Node.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); toast('بسته نصب نود آماده شد.');
+      const blob=await res.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='MY-VPN-SSH-Node.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); toast('بسته نصب نود آماده شد.');
     } catch(err){handleErr(err);} finally {btn.disabled=false;}
   });
   $('#ssh-install-copy')?.addEventListener('click',async()=>{const text=$('#ssh-install-commands')?.textContent||'';try{await navigator.clipboard.writeText(text);toast('دستورات نصب کپی شد.');}catch(_){toast('کپی خودکار انجام نشد؛ دستورات را دستی انتخاب کن.',true);}});
@@ -11226,7 +11250,7 @@ async function renderSSHManagement() {
   // ---- عملیات روی نود/حساب/پایش ----
   $$('[data-ssh-rename-node]',content()).forEach(btn=>btn.addEventListener('click',async()=>{const name=(prompt('نام جدید نود (همین نام روی کانفیگ SSH کاربر دیده می‌شود):',btn.dataset.sshNodeName||'')||'').trim();if(!name||name===btn.dataset.sshNodeName)return;btn.disabled=true;try{await apiPost(`/ssh/nodes/${Number(btn.dataset.sshRenameNode)}/rename`,{name});toast('نام نود تغییر کرد.');await renderSSHManagement();}catch(err){handleErr(err);btn.disabled=false;}}));
   $$('[data-ssh-hosts-node]',content()).forEach(btn=>btn.addEventListener('click',()=>{const node=nodes.find(n=>Number(n.id)===Number(btn.dataset.sshHostsNode));if(node)sshHostsModal(node,renderSSHManagement);}));
-  $$('[data-ssh-del-node]',content()).forEach(btn=>btn.addEventListener('click',async()=>{const nid=Number(btn.dataset.sshDelNode);if(!confirm('حذف کامل نود ShopVPN؟\n\nاین عملیات روی سرور مقصد اجرا می‌شود و حساب‌های SSH/OpenVPN/WireGuard، سرویس‌ها، فایل‌ها، تنظیمات و دیتابیس اختصاصی Agent متعلق به ShopVPN را حذف می‌کند. بسته‌های عمومی سیستم‌عامل و سرویس‌های غیرمرتبط دست‌نخورده می‌مانند.\n\nبرای ادامه تأیید کنید.'))return;btn.disabled=true;try{const result=await apiDelete(`/ssh/nodes/${nid}`);toast(result.cleanup?.removed_accounts!==undefined?`پاک‌سازی سرور انجام شد؛ ${Number(result.cleanup.removed_accounts)} حساب حذف شد.`:'نود و اطلاعات آن حذف شد.');await renderSSHManagement();}catch(err){if(confirm((err.message||'ارتباط با سرور برقرار نشد.')+'\n\nپاک‌سازی از راه دور تأیید نشد. آیا فقط رکورد نود و حساب‌های آن از پنل حذف شود؟ در این حالت هیچ فایلی روی سرور مقصد پاک نخواهد شد.')){try{await apiDelete(`/ssh/nodes/${nid}?force=true`);toast('نود فقط از پنل حذف شد؛ اطلاعات سرور باقی مانده است.');await renderSSHManagement();return;}catch(err2){handleErr(err2);}}else{handleErr(err);}btn.disabled=false;}}));
+  $$('[data-ssh-del-node]',content()).forEach(btn=>btn.addEventListener('click',async()=>{const nid=Number(btn.dataset.sshDelNode);if(!confirm('حذف کامل نود MY-VPN؟\n\nاین عملیات روی سرور مقصد اجرا می‌شود و حساب‌های SSH/OpenVPN/WireGuard، سرویس‌ها، فایل‌ها، تنظیمات و دیتابیس اختصاصی Agent متعلق به ShopVPN را حذف می‌کند. بسته‌های عمومی سیستم‌عامل و سرویس‌های غیرمرتبط دست‌نخورده می‌مانند.\n\nبرای ادامه تأیید کنید.'))return;btn.disabled=true;try{const result=await apiDelete(`/ssh/nodes/${nid}`);toast(result.cleanup?.removed_accounts!==undefined?`پاک‌سازی سرور انجام شد؛ ${Number(result.cleanup.removed_accounts)} حساب حذف شد.`:'نود و اطلاعات آن حذف شد.');await renderSSHManagement();}catch(err){if(confirm((err.message||'ارتباط با سرور برقرار نشد.')+'\n\nپاک‌سازی از راه دور تأیید نشد. آیا فقط رکورد نود و حساب‌های آن از پنل حذف شود؟ در این حالت هیچ فایلی روی سرور مقصد پاک نخواهد شد.')){try{await apiDelete(`/ssh/nodes/${nid}?force=true`);toast('نود فقط از پنل حذف شد؛ اطلاعات سرور باقی مانده است.');await renderSSHManagement();return;}catch(err2){handleErr(err2);}}else{handleErr(err);}btn.disabled=false;}}));
   $$('[data-ssh-test-node]',content()).forEach(btn=>btn.addEventListener('click',async()=>{btn.disabled=true;try{const r=await apiPost(`/ssh/nodes/${Number(btn.dataset.sshTestNode)}/test`,{});toast(r.ok?'اتصال Agent موفق بود.':'پاسخ Agent معتبر نیست.');await renderSSHManagement();}catch(err){handleErr(err);btn.disabled=false;}}));
   $$('[data-vless-test]',content()).forEach(btn=>btn.addEventListener('click',async()=>{btn.disabled=true;try{const r=await apiPost(`/panel-servers/${Number(btn.dataset.vlessTest)}/test`,{});toast(r.ok?'اتصال نود VLESS موفق بود.':'اتصال نود VLESS ناموفق بود.');await renderSSHManagement();}catch(err){handleErr(err);btn.disabled=false;}}));
   $$('[data-vless-edit]',content()).forEach(btn=>btn.addEventListener('click',()=>{const node=vlessNodes.find(n=>Number(n.id)===Number(btn.dataset.vlessEdit));if(node)stealthNodeSettingsModal(node,renderSSHManagement);}));
@@ -11380,6 +11404,14 @@ function openPanelCategoriesModal(pcats) {
   });
 }
 
+function syncWuiZip(box, panel, payload, saved) {
+  if (!box) return;
+  if (typeof saved.wui_send_zip !== 'boolean') throw new Error('وضعیت ارسال ZIP از سرور دریافت نشد. صفحه را تازه کنید.');
+  panel.wui_send_zip = box.checked = saved.wui_send_zip;
+  if ('wui_send_zip' in payload && payload.wui_send_zip !== saved.wui_send_zip)
+    throw new Error('وضعیت ارسال ZIP تغییر کرده است. لطفاً دوباره بررسی کنید.');
+}
+
 function openPanelEditModal(server) {
   openModal('ویرایش پنل', `
     <div class="form-grid">
@@ -11392,22 +11424,27 @@ function openPanelEditModal(server) {
       ${PANEL_SUB_BASE_URL_TYPES.includes(server.panel_type) ? `
         <input class="input" id="pe-suburl" placeholder="لینک Subscription" value="${esc(server.xui_sub_base_url || '')}" style="direction:ltr;text-align:left">
       ` : ''}
-      ${server.panel_type === 'wui' ? `<label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pe-wui-zip" ${server.wui_send_zip ? 'checked' : ''}> 📦 ارسال فایل ZIP (خاموش = فایل‌ها استخراج و جدا ارسال می‌شوند)</label>` : ''}
+      ${server.panel_type === 'wui' ? `<label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pe-wui-zip" ${server.wui_send_zip ? 'checked' : ''}> 📦 ارسال فایل ZIP (روشن = لینک‌ها همراه یک ZIP، خاموش = فقط لینک‌ها بدون فایل)</label>` : ''}
       <button class="btn btn-primary" id="pe-save">ذخیره</button>
     </div>`, (body, close) => {
-    $('#pe-save', body).addEventListener('click', async () => {
+    $('#pe-save', body).addEventListener('click', async e => {
+      const btn = e.currentTarget;
       const payload = { name: $('#pe-name', body).value.trim(), api_url: $('#pe-url', body).value.trim() };
       const user = $('#pe-user', body).value.trim(), pass = $('#pe-pass', body).value.trim();
       if (user) payload.api_username = user;
       if (pass) payload.api_password = pass;
       const suburlInp = $('#pe-suburl', body);
       if (suburlInp && suburlInp.value.trim()) payload.xui_sub_base_url = suburlInp.value.trim();
+      const zipBox = $('#pe-wui-zip', body);
+      if (zipBox && zipBox.checked !== !!server.wui_send_zip) payload.wui_send_zip = zipBox.checked;
+      btn.disabled = true;
+      if (zipBox) zipBox.disabled = true;
       try {
-        await apiPut(`/panel-servers/${server.id}`, payload);
-        const zipBox = $('#pe-wui-zip', body);
-        if (zipBox) await apiPut(`/panel-servers/${server.id}/advanced`, { wui_send_zip: zipBox.checked });
+        const saved = await apiPut(`/panel-servers/${server.id}`, payload);
+        syncWuiZip(zipBox, server, payload, saved);
         toast('پنل ویرایش شد.'); close(); renderPanels();
       } catch (e) { handleErr(e); }
+      finally { btn.disabled = false; if (zipBox) zipBox.disabled = false; }
     });
   });
 }
@@ -11487,7 +11524,7 @@ async function openPanelAdvancedModal(serverId) {
         ${chk('pa-buy', '🛒 خرید جدید روی این پنل (خاموش = فروش اشتراک جدید بسته می‌شود)', s.allow_buy)}
         ${chk('pa-renew', '🔄 تمدید سرویس‌های این پنل (خاموش = تمدید بسته می‌شود)', s.allow_renew)}
         ${chk('pa-single', '📋 دکمه «کانفیگ‌های تکی» برای سرویس‌های این پنل', s.allow_single_config)}
-        ${s.is_wui ? chk('pa-wui-zip', '📦 ارسال فایل ZIP (روشن = ربات زیپ کانفیگ‌ها را همان‌طور که هست می‌فرستد؛ خاموش = فایل‌ها را از زیپ بیرون می‌آورد و جدا برای کاربر می‌فرستد)', s.wui_send_zip) : ''}
+        ${s.is_wui ? chk('pa-wui-zip', '📦 ارسال فایل ZIP (روشن = لینک‌ها همراه یک ZIP، خاموش = فقط لینک‌ها بدون فایل)', s.wui_send_zip) : ''}
         ${chk('pa-dsub', '🔗 لینک ساب اختصاصی برای این پنل', s.dsub_enabled, s.dsub_required ? 'disabled' : '')}
         <div style="font-size:11px;opacity:.65">${s.dsub_required ? 'این نوع پنل بدون ساب اختصاصی کار نمی‌کند؛ همیشه روشن است.' : 'با خاموش‌بودن، سرویس‌های تک‌پنلی این پنل لینک خود پنل را می‌گیرند و این پنل در محصول چندپنلی/نودی/ترکیبی و Pay As You Go قابل استفاده نیست.'}</div>
         ${chk('pa-onhold', '⏱ انقضا از اولین اتصال (On-hold)', s.start_on_first_use, s.onhold_supported ? '' : 'disabled')}
@@ -11541,13 +11578,18 @@ async function openPanelAdvancedModal(serverId) {
         transfer_price: Number($('#pa-price', body).value || 0),
         socks_proxy: $('#pa-socks', body).value.trim(),
       };
-      if (s.is_wui) payload.wui_send_zip = $('#pa-wui-zip', body).checked;
+      const zipBox = $('#pa-wui-zip', body);
+      if (zipBox && zipBox.checked !== !!s.wui_send_zip) payload.wui_send_zip = zipBox.checked;
       if (s.onhold_supported) payload.start_on_first_use = $('#pa-onhold', body).checked;
       if (max > 0) payload.max_services = max; else payload.clear_max_services = true;
       btn.disabled = true;
-      try { await apiPut(`/panel-servers/${serverId}/advanced`, payload); toast('تنظیمات ذخیره شد.'); refreshList(); }
-      catch (err) { handleErr(err); }
-      finally { btn.disabled = false; }
+      if (zipBox) zipBox.disabled = true;
+      try {
+        const saved = await apiPut(`/panel-servers/${serverId}/advanced`, payload);
+        syncWuiZip(zipBox, s, payload, saved);
+        toast('تنظیمات ذخیره شد.'); refreshList();
+      } catch (err) { handleErr(err); }
+      finally { btn.disabled = false; if (zipBox) zipBox.disabled = false; }
     });
 
     const modes = nm.modes || [];
@@ -13081,7 +13123,7 @@ function mobileAppCardHtml(tokens) {
       <button type="button" class="btn btn-sm" id="admin-app-guide">📖 راهنمای کامل و دانلود</button>
     </div>
     <p style="color:var(--muted,#888);font-size:13px">
-      از اینجا یک توکن دسترسی برای اپ اندروید ShopVPN Admin بساز. آدرس همین پنل و
+      از اینجا یک توکن دسترسی برای اپ اندروید MY-VPN Admin بساز. آدرس همین پنل و
       این توکن را داخل اپ وارد کن تا وصل شود. هر گوشی/دستگاه بهتر است توکن جدا داشته باشد.
       برای توضیح کامل، نصب، و رفع اخطار امنیتی نصب، روی «راهنمای کامل و دانلود» بزن.
     </p>
@@ -15000,7 +15042,7 @@ function _pushNotifGuideHtml() {
   const repo = 'https://github.com/mehdirafatpanah/app-shopvpn';
   return `
     <p class="card-sub">پوش نوتیف اپ مدیریت روی <b>پروژه‌ی فایربیس (Firebase) خودت</b> کار می‌کنه - هر
-    نصب مستقل ShopVPN، پروژه‌ی فایربیس مجزای خودش رو می‌سازه (رایگانه)، و اپ اندروید (بدون نیاز به
+    نصب مستقل MY-VPN، پروژه‌ی فایربیس مجزای خودش رو می‌سازه (رایگانه)، و اپ اندروید (بدون نیاز به
     بیلد جدید) این تنظیمات رو در لحظه‌ی ورود از همین پنل می‌خونه.</p>
 
     <p class="card-sub"><b>🔔 قدم‌های فعال‌سازی</b></p>
@@ -16020,7 +16062,7 @@ function bindSubscriptionLivePreview(root) {
     return el.value ?? '';
   };
   const payload = () => ({
-    brand: get('dsub_brand') || get('store_name') || 'ShopVPN',
+    brand: get('dsub_brand') || get('store_name') || 'MY-VPN',
     logo: get('dsub_logo_url') || '',
     notice: get('dsub_notice'),
     btns: subButtonsFrom(get('dsub_buttons'), get('dsub_custom_btn_title'), get('dsub_custom_btn_url')),

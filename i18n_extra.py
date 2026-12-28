@@ -749,6 +749,33 @@ EXTRA_PHRASES = {
     '🖥 سرور:': '🖥 Server:',
     '✅ افزودن': '✅ Add',
     '➕ افزودن حساب (اتصال کانفیگ قبلی)': '➕ Add account (link an existing config)',
+    # --- v4.53.0 cart/refund batch (upstream) ---
+    "‌اقلام سبد روش پرازش مشترک ندارند.": "Cart items do not share a common payment method.",
+    "⚠️ پرازش سبد ناموفق بود؛ دوباره تلاش کنید.": "⚠️ Cart processing failed; please try again.",
+    "✅ پرازش تایید شد و همه‌ی اقلام سبد خرید تحویل داده شد.": "✅ Payment confirmed and all cart items have been delivered.",
+    "این محصول نام دلخواه نمی‌پذیرد.": "This product does not accept custom names.",
+    "این نام قبلاً استفاده شده. لطفاً نام دیگری انتخاب کنید.": "This name is already taken. Please choose another one.",
+    "این محصول در سبد نیست.": "This product is not in the cart.",
+    "این تعداد کاربر برای محصول مجاز نیست.": "This number of users is not allowed for this product.",
+    "سبد خرید خالی است.": "Your shopping cart is empty.",
+    "این محصول با بقیه‌ی سبد روش پرازش مشترک ندارد؛ اول سبد فعلی را پرازش کنید.": "This product does not share a payment method with the rest of the cart; pay the current cart first.",
+    "محصول حذف‌شده": "Deleted product",
+    "این نام در ردیف دیگری از سبد هم استفاده شده است.": "This name is also used in another row of the cart.",
+    "روش پرازش را انتخاب کنید:": "Select a payment method:",
+    "🛒 سبد خرید شما خالی است.": "🛒 Your shopping cart is empty.",
+    "✅ به سبد خرید اضافه شد.": "✅ Added to cart.",
+    "✏️ نام کانفیگ را ارسال کنید (حروف انگلیسی، عدد و آندرلاین):": "✏️ Send the config name (English letters, digits and underscore):",
+    "👥 تعداد کاربر همزمان را انتخاب کنید:": "👥 Select concurrent user count:",
+    "✅ سبد به‌صورت رایگان سبت شد؛ در حال تحویل...": "✅ Cart registered free of charge; delivering...",
+    "✅ مبلغ سبد کامل پوشش داده شد؛ در حال تحویل...": "✅ Cart amount fully covered; delivering...",
+    "⛔️ خطا در نمایش روش‌های پرازش؛ دوباره تلاش کنید.": "⛔️ Error displaying payment methods; try again.",
+    "اول یکی از دو نوع بازگشت را روشن کنید.": "Enable one of the two refund types first.",
+    "🛒 سبد خرید": "🛒 Shopping cart",
+    "🛒 افزودن به سبد خرید": "🛒 Add to cart",
+    "🛡 مرجوعی هوشمند": "🛡 Smart refund",
+    "ℹ️ مهلت مرجوعی این سرویس گذشته است؛ با حذف، چیزی برگردانده نمی‌شود.": "ℹ️ The refund period for this service has expired; deleting it returns nothing.",
+    "ℹ️ سرویس تمدید، منتقل یا تغییر داده شده و مرجوعی ندارد؛ با حذف، چیزی برگردانده نمی‌شود.": "ℹ️ The service was renewed, transferred or modified and is non-refundable; deleting it returns nothing.",
+    "این سفارش قابل دریافت رایگان نیست.": "This order cannot be claimed for free.",
 }
 
 EXTRA_PHRASES.update({
@@ -3685,6 +3712,43 @@ EXTRA_PHRASES.update({
     'ارسال گزارش\u200cها به تاپیک هوش مصنوعی': "Send reports to the AI topic",
     '⛔️ دریافت لینک\u200cها ناموفق بود: {x}': "⛔️ Fetching the links failed: {x}",
 })
+
+# MY-VPN: purchase music (user setting + audio track sent when checkout starts).
+EXTRA_PHRASES.update({
+    '🎵 موسیقی خرید': "🎵 Purchase music",
+    '🎵 آرام (Lo-Fi)': "🎵 Chill (Lo-Fi)",
+    '⚡ پرانرژی (الکترونیک)': "⚡ Energetic (Electronic)",
+    '🌙 آرامش\u200cبخش (Ambient)': "🌙 Ambient",
+    '🔕 بدون موسیقی': "🔕 No music",
+    'وقتی خرید را شروع کنی، آهنگ انتخابی\u200cات به\u200cصورت پیام صوتی برایت ارسال می\u200cشود.': "When you start a purchase, your chosen track is sent to you as an audio message.",
+    '🎧 موسیقی فعلی:': "🎧 Current music:",
+    '🎵 موسیقی خرید MY-VPN': "🎵 MY-VPN purchase music",
+    '✅ موسیقی خرید ذخیره شد.': "✅ Purchase music saved.",
+    '⬅️ بازگشت به حساب کاربری': "⬅️ Back to my account",
+    '⚠️ ابتدا ربات را /start کنید.': "⚠️ Please send /start to the bot first.",
+})
+
+# Cart checkout + service removal (strings reported by check_i18n_coverage).
+EXTRA_PHRASES.update({
+    'اقلام سبد روش پرداخت مشترک ندارند.': "Cart items do not share a payment method.",
+    '⚠️ پردازش سبد ناموفق بود؛ دوباره تلاش کنید.': "⚠️ Processing the cart failed; please try again.",
+    '✅ پرداخت تایید شد و همه\u200cی اقلام سبد خرید تحویل داده شد.': "✅ Payment approved and all cart items were delivered.",
+    'این محصول با بقیه\u200cی سبد روش پرداخت مشترک ندارد؛ اول سبد فعلی را پرداخت کنید.': "This product does not share a payment method with the rest of the cart; pay the current cart first.",
+    'روش پرداخت را انتخاب کنید:': "Choose a payment method:",
+    '✅ سبد به\u200cصورت رایگان ثبت شد؛ در حال تحویل...': "✅ The cart was placed for free; delivering...",
+    '⛔️ خطا در نمایش روش\u200cهای پرداخت؛ دوباره تلاش کنید.': "⛔️ Failed to load payment methods; please try again.",
+})
+
+EXTRA_DYNAMIC_PHRASES += [
+    ('نام نامعتبر است. فقط حروف انگلیسی، عدد و آندرلاین، بین ۳ تا {x} کاراکتر.', 'Invalid name. Use English letters, digits and underscore only, between 3 and {x} characters.'),
+    ('سبد خرید حداکثر {x} محصول جا دارد.', 'The cart holds at most {x} products.'),
+    ('حداکثر تعداد قابل خرید {x} عدد است.', 'The maximum purchasable quantity is {x}.'),
+    ('حداکثر تعداد قابل خرید این محصول {x} عدد است.', 'The maximum purchasable quantity of this product is {x}.'),
+    ('🛒 سفارش سبد خرید #{x}', '🛒 Cart order #{x}'),
+    ('💰 موجودی کیف پول شما: {x} تومان\n\nچگونه پرداخت می\u200cکنید؟', '💰 Your wallet balance: {x} toman\n\nHow do you want to pay?'),
+    ('✅ سرویس حذف شد. {x}', '✅ Service deleted. {x}'),
+    ('↩️ {x}\n💰 مبلغ پرداختی: {x} تومان\n♻️ مبلغ برگشتی به کیف پول: {x} تومان\n(مصرف: {x} از {x}، {x} روز)', '↩️ {x}\n💰 Amount paid: {x} toman\n♻️ Refunded to wallet: {x} toman\n(used: {x} of {x}, {x} days)'),
+]
 
 EXTRA_DYNAMIC_PHRASES += [
     ('✅ هدیه\u200cی عضویت {x} اعطا می\u200cشود.', '✅ The signup gift is given {x}.'),

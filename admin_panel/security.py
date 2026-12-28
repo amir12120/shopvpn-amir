@@ -129,7 +129,7 @@ def verify_totp(secret: str, code: str, last_step: int = 0, window: int = 1):
     return None
 
 
-def totp_uri(secret: str, account: str, issuer: str = "ShopVPN") -> str:
+def totp_uri(secret: str, account: str, issuer: str = "MY-VPN") -> str:
     label = quote(f"{issuer}:{account}")
     return f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}&algorithm=SHA1&digits={TOTP_DIGITS}&period={TOTP_STEP}"
 

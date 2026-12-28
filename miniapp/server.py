@@ -66,6 +66,7 @@ import ipaddress
 logging.basicConfig(level=logging.INFO)
 
 from config import BOT_TOKEN, DB_PATH, OWNER_ID, resolve_db_path, RESELLER_DBS_DIR, MINIAPP_URL, API_BASE_URL, PLISIO_API_KEY
+
 import plisio_client
 import exchange_rate
 import crypto_payment
@@ -89,6 +90,7 @@ import report_router
 import premium_emoji
 from md_utils import escape_md
 import dedicated_sub
+import cart
 import card_to_card_payment
 from asset_versioning import static_version, ApiNoStoreMiddleware
 from database import Database, MENU_BUTTON_META, DEFAULT_MENU_ORDER, PAYMENT_METHOD_META
@@ -100,7 +102,7 @@ from sub_info import fetch_sub_info
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from backup import create_backup, restore_backup, is_valid_sqlite_db
+from backup import create_backup, restore_backup, is_valid_sqlite_db, telegram_parts
 from jalali import to_jalali_str
 from stock_alerts import check_and_notify_low_stock
 import leak_index
@@ -114,10 +116,13 @@ from test_config_provision import provision_test_plan, format_plan_amount, Provi
 from direct_panel_provision import delivery_links, provision_direct, ProvisionError as DirectProvisionError
 from renewal_engine import execute_renewal, RenewalError
 import renewal_rules
+import refund_policy
 from user_limit import price_for_users as _ul_price_for_users, renewal_users as _ul_renewal_users
 from panel_capabilities import all_panels_support, normalize_user_limit, USER_LIMIT
 from service_refund import (
+    remove_service_extras, return_target, return_node_service, quote_node_refund,
     quote_service_refund, refund_quote_text, wallet_refund_amount, grant_service_refund_credit, refund_result_text,
+    blocks_delete, BLOCKED_TEXT,
 )
 from admin_panel.telegram_notify import send_message as _tg_notify, fetch_telegram_file as _tg_fetch_file
 
@@ -587,7 +592,7 @@ def serve_index(tenant: Tenant = Depends(get_tenant)):
     version = get_asset_version()
     html = html.replace("{{VERSION}}", version)
 
-    store_name = render_stored_setting("store_name", tenant.db.get_setting("store_name", "⚡ SHOP VPN"))
+    store_name = render_stored_setting("store_name", tenant.db.get_setting("store_name", "MY-VPN"))
     banner_text = render_stored_setting("miniapp_banner_text", tenant.db.get_setting("miniapp_banner_text", "اتصال امن و پایدار برقرار است"))
     html = html.replace("{{STORE_NAME}}", html_lib.escape(store_name))
     html = html.replace("{{BANNER_TEXT}}", html_lib.escape(banner_text))
@@ -602,8 +607,9 @@ def serve_index(tenant: Tenant = Depends(get_tenant)):
         html = html.replace("{{HEADER_LOGO_CLASS}}", "has-logo")
         html = html.replace("{{HEADER_LOGO_HTML}}", f'<img class="brand-logo" src="{header_image}" alt="" />')
     else:
-        html = html.replace("{{HEADER_LOGO_CLASS}}", "")
-        html = html.replace("{{HEADER_LOGO_HTML}}", "")
+        # لوگوی پیش‌فرض فروشگاه MY-VPN وقتی ادمین لوگوی اختصاصی آپلود نکرده است.
+        html = html.replace("{{HEADER_LOGO_CLASS}}", "has-logo")
+        html = html.replace("{{HEADER_LOGO_HTML}}", f'<img class="brand-logo" src="brand-logo.png?v={version}" alt="" />')
 
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
@@ -840,7 +846,7 @@ def api_orders(auth=Depends(get_verified_user)):
         config_ids = [c["id"] for c in items]
         result.append({
             "id": o["id"],
-            "product_name": product["name"] if product else "نامشخص",
+            "product_name": product["name"] if product else ("🛒 سبد خرید" if o["is_cart"] else "نامشخص"),
             "quantity": o["quantity"] or 1,
             "status": o["status"],
             "final_price": o["final_price"],
@@ -919,6 +925,19 @@ async def api_user_ssh_account_action(account_row_id: int, body: dict, auth=Depe
     if action not in {"enable", "disable", "delete"}:
         raise HTTPException(400, detail=tr("عملیات نامعتبر است."))
     import ssh_service
+    if action == "delete":
+        target = return_target(db, account, tg_id)
+        if target and target[0] == "custom":
+            result = await api_delete_custom_config(target[1], auth)
+            return {"status": "deleted", "refund_text": result["refund_text"]}
+        if target:
+            quote, removed, refunded, name = await return_node_service(db, target[1], tg_id)
+            if not removed:
+                raise HTTPException(502, detail=tr(BLOCKED_TEXT))
+            if refunded > 0:
+                await report_router.notify_raw(auth[2].bot_token, db, "refund", report_router.build_refund_event(
+                    tg_id, name, quote, refunded, "مینی‌اپ"))
+            return {"status": "deleted", "refund_text": refund_result_text(quote, refunded)}
     try:
         # حذف با تایید UI انجام می‌شود؛ اگر نود از دسترس خارج شده باشد،
         # force-delete همان رفتار بات را دارد و رکورد محلی را پاک/غیرفعال می‌کند.
@@ -926,6 +945,20 @@ async def api_user_ssh_account_action(account_row_id: int, body: dict, auth=Depe
     except ssh_service.SSHServiceError as exc:
         raise HTTPException(getattr(exc, "status", 400), detail=str(exc))
     return {"status": result}
+
+@app.get("/api/ssh-accounts/{account_row_id}/delete-quote")
+async def api_user_ssh_delete_quote(account_row_id: int, auth=Depends(get_verified_user)):
+    tg_id, db, _ = auth
+    account = next((a for a in db.list_ssh_accounts(tg_id) if int(a.get("id") or 0) == account_row_id), None)
+    if not account:
+        raise HTTPException(404, detail=tr("حساب نود یافت نشد یا متعلق به شما نیست."))
+    target = return_target(db, account, tg_id)
+    if not target:
+        return {"text": ""}
+    if target[0] == "custom":
+        return await api_custom_config_delete_quote(target[1], auth)
+    quote = await quote_node_refund(db, target[1], tg_id)
+    return {**quote, "text": refund_quote_text(quote)}
 
 @app.delete("/api/orders/configs/{config_id}")
 def api_delete_order_config(config_id: int, auth=Depends(get_verified_user)):
@@ -985,6 +1018,8 @@ async def api_delete_custom_config(custom_config_id: int, auth=Depends(get_verif
     if not cc_row:
         raise HTTPException(status_code=404, detail=tr("کانفیگ یافت نشد یا متعلق به شما نیست."))
     quote = await quote_service_refund(db, cc_row, tg_id, main_db)
+    if not await remove_service_extras(db, cc_row, tg_id, quote):
+        raise HTTPException(status_code=502, detail=tr(BLOCKED_TEXT))
     panel_deleted = False
     if cc_row["panel_server_id"]:
         server = db.get_panel_server(cc_row["panel_server_id"])
@@ -997,6 +1032,8 @@ async def api_delete_custom_config(custom_config_id: int, auth=Depends(get_verif
                     "حذف کاربر «%s» از پنل سرور #%s ناموفق بود؛ در هر صورت از لیست کاربر حذف می‌شود.",
                     cc_row["username"], cc_row["panel_server_id"],
                 )
+    if blocks_delete(quote, panel_deleted):
+        raise HTTPException(status_code=502, detail=tr(BLOCKED_TEXT))
     from multi_target import delete_linked_panel_users
     await delete_linked_panel_users(db, custom_config_id)
     removed = db.delete_owned_custom_config(custom_config_id, tg_id, wallet_refund_amount(quote, panel_deleted))
@@ -1680,7 +1717,8 @@ def api_catalog(auth=Depends(get_verified_user)):
                     "name": p["name"],
                     "price": p["price"],
                     "original_price": compare_price_for(p) or None,
-                    "description": p["description"],
+                    "description": "\n\n".join(x for x in (
+                        p["description"], refund_policy.describe(db.product_refund_policy(p))) if x),
                     "stock": None if p["is_auto_provision"] else db.count_available_configs(p["id"]),
                     "is_auto_provision": bool(p["is_auto_provision"]),
                 }
@@ -2678,6 +2716,10 @@ def _payment_method_error(db: Database, amount: int, method_key: str, product_id
         custom_product_id = order["custom_product_id"] if order is not None else None
         if not db.custom_config_allows_payment_method(custom_product_id, method_key):
             return "این روش پرداخت برای ساخت کانفیگ شخصی مجاز نیست."
+    elif order is not None and order["is_cart"]:
+        methods = cart.order_methods(db, order["id"])
+        if methods is not None and method_key not in methods:
+            return "این روش پرداخت برای همه‌ی اقلام سبد مجاز نیست."
     elif product_id and not db.product_allows_payment_method(product_id, method_key):
         return "این روش پرداخت برای این محصول مجاز نیست."
     min_amt = db.get_payment_method_min_amount(method_key)
@@ -2754,7 +2796,117 @@ def api_tier_quote(product_id: int, quantity: int = 1, auth=Depends(get_verified
     product = db.get_product(product_id)
     if not product or not product["is_active"]:
         raise HTTPException(status_code=404, detail=tr("محصول یافت نشد."))
+    db.touch_purchase_intent(tg_id)
     return db.get_tier_price_info(tg_id, product["price"], max(1, quantity))
+
+
+class CartItemSet(BaseModel):
+    product_id: int
+    quantity: int
+    add: bool = False
+
+
+class CartOption(BaseModel):
+    product_id: int
+    name: Optional[str] = None
+    users: Optional[int] = None
+
+
+class CartCheckout(BaseModel):
+    discount_code: Optional[str] = None
+    use_wallet: bool = True
+
+
+def _cart_view(db, tg_id: int, code: str = None) -> dict:
+    quote = cart.quote(db, tg_id, (code or "").strip() or None)
+    quote.pop("discount_code_id")
+    return quote
+
+
+@app.get("/api/cart")
+async def api_cart(discount_code: str = "", auth=Depends(require_joined)):
+    tg_id, db, _tenant = auth
+    return _cart_view(db, tg_id, discount_code)
+
+
+@app.post("/api/cart")
+async def api_cart_set(body: CartItemSet, auth=Depends(require_joined)):
+    tg_id, db, _tenant = auth
+    try:
+        if body.add:
+            cart.add(db, tg_id, body.product_id, body.quantity)
+        else:
+            cart.set_quantity(db, tg_id, body.product_id, body.quantity)
+    except cart.CartError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return _cart_view(db, tg_id)
+
+
+@app.post("/api/cart/option")
+async def api_cart_option(body: CartOption, auth=Depends(require_joined)):
+    tg_id, db, _tenant = auth
+    try:
+        if body.name is not None:
+            cart.set_name(db, tg_id, body.product_id, body.name.strip())
+        if body.users is not None:
+            cart.set_users(db, tg_id, body.product_id, body.users)
+    except cart.CartError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return _cart_view(db, tg_id)
+
+
+@app.post("/api/cart/free/{order_id}")
+async def api_cart_free(order_id: int, auth=Depends(require_joined)):
+    tg_id, db, tenant = auth
+    order = db.get_order(order_id)
+    if not db.is_senior_admin(tg_id) or not order or order["user_id"] != tg_id or not db.free_cart_order(order_id):
+        raise HTTPException(status_code=403, detail=tr("این سفارش قابل دریافت رایگان نیست."))
+    db.log_admin_action(tg_id, "order_free", f"دریافت رایگان سبد خرید #{order_id}", "order", order_id)
+    await _finalize_cart(db, tenant.bot_token, order_id)
+    return {"status": "approved", "order_id": order_id}
+
+
+@app.post("/api/cart/checkout")
+async def api_cart_checkout(body: CartCheckout, request: Request, auth=Depends(require_joined)):
+    tg_id, db, tenant = auth
+    if request.headers.get("x-web-token") and not tenant.tenant_id:
+        await asyncio.to_thread(_verify_web_turnstile, request)
+        if not await asyncio.to_thread(web_auth.enforce_rate_limit, db, "web-order-ip:" + _client_ip(request), 20, 3600):
+            raise HTTPException(status_code=429, detail=tr("تعداد تلاش‌های خرید از این شبکه زیاد است؛ بعداً دوباره تلاش کنید."))
+    user_row = db.get_user(tg_id)
+    if user_row and user_row["is_blocked"]:
+        raise HTTPException(status_code=403, detail=tr("حساب شما مسدود شده است."))
+    try:
+        order = cart.checkout(db, tg_id, body.use_wallet, (body.discount_code or "").strip() or None)
+    except cart.CartError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    order_id = order["id"]
+    if order["final_price"] <= 0:
+        await _finalize_cart(db, tenant.bot_token, order_id)
+        return {"status": "approved", "order_id": order_id}
+    try:
+        flags = _payment_flags(db, order["final_price"], None, order=order, tenant=tenant, user_id=tg_id)
+        gateways = [{"key": r["gateway_key"], "name": r["name"]} for r in db.list_custom_gateways(only_enabled=True)
+                    if _payment_method_error(db, order["final_price"], f"custom:{r['gateway_key']}", order=order,
+                                             user_id=tg_id) is None]
+        return {"status": "pending_payment", "order_id": order_id, "final_price": order["final_price"],
+                "custom_gateways": gateways, "can_free": bool(db.is_senior_admin(tg_id)),
+                **_card_info(db, tg_id), **flags}
+    except Exception:
+        logging.getLogger("miniapp").exception("cart checkout failed for order %s", order_id)
+        db.reject_order(order_id)
+        raise HTTPException(status_code=500, detail=tr("خطای غیرمنتظره‌ای رخ داد. مبلغ کسرشده (در صورت وجود) به کیف پول شما بازگردانده شد."))
+
+
+async def _finalize_cart(db, bot_token: str, order_id: int):
+    import payment_delivery
+    bot = premium_emoji.new_bot(bot_token, db)
+    try:
+        await payment_delivery.finalize_paid_order(db, bot, order_id)
+    except Exception:
+        logging.getLogger("miniapp").exception("cart finalize failed for order %s", order_id)
+    finally:
+        await bot.session.close()
 
 
 @app.post("/api/orders")
@@ -3095,6 +3247,10 @@ async def api_abangateway_webhook(request: Request, tenant: Tenant = Depends(get
     if not order or order["status"] != "pending":
         return {"status": "ok"}
 
+    if order["is_cart"]:
+        await _finalize_cart(db, tenant.bot_token, order_id)
+        return {"status": "ok"}
+
     if order["is_renewal"]:
         if not db.claim_order(order_id):
             return {"status": "ok"}
@@ -3371,6 +3527,10 @@ async def api_blupal_webhook(request: Request, tenant: Tenant = Depends(get_tena
     order_id = invoice["ref_id"]
     order = db.get_order(order_id)
     if not order or order["status"] != "pending":
+        return {"status": "ok"}
+
+    if order["is_cart"]:
+        await _finalize_cart(db, tenant.bot_token, order_id)
         return {"status": "ok"}
 
     if order["is_renewal"]:
@@ -4352,6 +4512,10 @@ async def _complete_generic_gateway_payment(db: Database, tenant: "Tenant", invo
     if not order or order["status"] != "pending":
         return
 
+    if order["is_cart"]:
+        await _finalize_cart(db, tenant.bot_token, order_id)
+        return
+
     if order["is_renewal"]:
         if not db.claim_order(order_id):
             return
@@ -4858,6 +5022,10 @@ async def api_plisio_webhook(request: Request, tenant: Tenant = Depends(get_tena
         order_id = invoice["ref_id"]
         order = db.get_order(order_id)
         if order and order["status"] == "pending":
+            if order["is_cart"]:
+                await _finalize_cart(db, tenant.bot_token, order_id)
+                return {"status": "ok"}
+
             if order["is_renewal"]:
                 if not db.claim_order(order_id):
                     return {"status": "ok"}
@@ -5192,7 +5360,8 @@ async def api_order_receipt(
         product_line = f"🛠 کانفیگ شخصی «{order['custom_username']}» ({order['custom_volume_gb']} گیگ)\n"
     else:
         product = db.get_product(order["product_id"])
-        product_line = f"📦 محصول: {product['name'] if product else '---'}" + (f" × {qty}\n" if qty > 1 else "\n")
+        product_line = (f"🛒 سبد خرید:\n{cart.summary_text(db, order['id'])}\n" if order["is_cart"] else "") or \
+            f"📦 محصول: {product['name'] if product else '---'}" + (f" × {qty}\n" if qty > 1 else "\n")
     caption = (
         f"🧾 سفارش #{order_id}\n"
         f"👤 کاربر: {(user['first_name'] if user else '') or ''} (@{(user['username'] if user else '') or '---'})\n"
@@ -6197,6 +6366,7 @@ def api_admin_list_products(cat_id: int, auth=Depends(require_senior_admin)):
             "base_users": p["base_users"] or 0, "extra_user_price": p["extra_user_price"] or 0, "max_users": p["max_users"] or 0,
             "start_on_first_use": (p["start_on_first_use"] if "start_on_first_use" in p.keys() else None),
             **renewal_rules.product_rules(p),
+            "refund_policy": p["refund_policy"],
         }
         for p in products
     ]
@@ -8230,7 +8400,7 @@ def api_admin_get_branding(auth=Depends(require_senior_admin)):
     if theme not in MINIAPP_THEMES:
         theme = "clean-light"
     return {
-        "store_name": render_stored_setting("store_name", db.get_setting("store_name", "⚡ SHOP VPN")),
+        "store_name": render_stored_setting("store_name", db.get_setting("store_name", "MY-VPN")),
         "banner_text": render_stored_setting("miniapp_banner_text", db.get_setting("miniapp_banner_text", "اتصال امن و پایدار برقرار است")),
         "theme": theme,
         "themes": [{"id": k, "label": v} for k, v in MINIAPP_THEMES.items()],
@@ -8753,24 +8923,25 @@ async def api_admin_backup_create(auth=Depends(require_owner)):
         raise HTTPException(status_code=404, detail=tr("فایل دیتابیس پیدا نشد."))
 
     filename = os.path.basename(backup_path)
-    with open(backup_path, "rb") as f:
-        file_bytes = f.read()
-
-    form = aiohttp.FormData()
-    form.add_field("chat_id", str(tg_id))
-    form.add_field("caption", "🗄 بکاپ فوری دیتابیس")
-    form.add_field("document", file_bytes, filename=filename, content_type="application/octet-stream")
-    try:
-        async with aiohttp.ClientSession() as session:
-            async with session.post(
-                f"https://api.telegram.org/bot{tenant.bot_token}/sendDocument", data=form
-            ) as resp:
-                data = await resp.json()
-    except Exception:
-        raise HTTPException(status_code=502, detail=tr("ارسال فایل بکاپ به تلگرام ناموفق بود. دوباره تلاش کن."))
-
-    if not data.get("ok"):
-        raise HTTPException(status_code=502, detail=f"{tr('ارسال فایل بکاپ ناموفق بود:')} {data.get('description', '')}")
+    with telegram_parts(backup_path) as parts:
+        for part, note in parts:
+            with open(part, "rb") as f:
+                file_bytes = f.read()
+            form = aiohttp.FormData()
+            form.add_field("chat_id", str(tg_id))
+            form.add_field("caption", "🗄 بکاپ فوری دیتابیس" + note)
+            form.add_field("document", file_bytes, filename=os.path.basename(part),
+                           content_type="application/octet-stream")
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.post(
+                        f"https://api.telegram.org/bot{tenant.bot_token}/sendDocument", data=form
+                    ) as resp:
+                        data = await resp.json()
+            except Exception:
+                raise HTTPException(status_code=502, detail=tr("ارسال فایل بکاپ به تلگرام ناموفق بود. دوباره تلاش کن."))
+            if not data.get("ok"):
+                raise HTTPException(status_code=502, detail=f"{tr('ارسال فایل بکاپ ناموفق بود:')} {data.get('description', '')}")
 
     db.log_admin_action(tg_id, "backup_create", "دریافت بکاپ فوری از طریق میان‌اپ")
     return {"status": "ok", "filename": filename}

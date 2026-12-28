@@ -1,4 +1,4 @@
-/* Service Worker پنل ادمین ShopVPN - فقط برای دریافت اعلان Push و باز کردن
+/* Service Worker پنل ادمین MY-VPN - فقط برای دریافت اعلان Push و باز کردن
    پنل با کلیک روی اعلان. هیچ کش/آفلاینی پیاده نمی‌کند. */
 
 self.addEventListener('install', () => {
@@ -14,9 +14,9 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch (e) {
-    data = { title: 'ShopVPN Admin', body: event.data ? event.data.text() : '' };
+    data = { title: 'MY-VPN Admin', body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'ShopVPN Admin';
+  const title = data.title || 'MY-VPN Admin';
   const options = {
     body: data.body || '',
     tag: data.tag || undefined,

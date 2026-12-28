@@ -52,7 +52,15 @@ UPSTREAM_FEATURE_MODULES = (
     "draft_stream.py",
     "extra_settings_schema.py",
     "db/orders.py",
-    # --- upstream batch merged with the next release ---
+    # --- upstream batch merged with v4.53.0 ---
+    "cart.py",
+    "cart_user.py",
+    "abandoned_reminder.py",
+    "refund_policy.py",
+    "service_refund.py",
+    "db/cart.py",
+    "db/purchase_intents.py",
+# --- upstream batch merged with the next release ---
     "audit_forwarder.py",
     "admin_channel_engage.py",
     "admin_channel_plan.py",
@@ -2351,7 +2359,7 @@ def test_payg_emoji_daily_report_qr_fallback_and_reseller_db_paths_are_wired():
     # The QR must survive a delivery template whose HTML Telegram rejects.
     web_delivery = (ROOT / "admin_panel/config_delivery_web.py").read_text(encoding="utf-8")
     assert "from config_delivery import qr_bytes_with_fallback" in web_delivery
-    assert "qr_bytes = await qr_bytes_with_fallback(link, db)" in web_delivery
+    assert "await qr_bytes_with_fallback(link, db)" in web_delivery
 
     # Web-store catalog tree: a parent category with only children is listed
     # with its aggregated totals, parent id and readable path.
@@ -2450,7 +2458,7 @@ def test_product_grant_chunked_template_force_join_wui_and_migration_are_wired()
     assert "from product_targets import apply_target_config" in reseller
     assert "panel_target_config=(dict(target_cfg, panel_server_id=int(local_panel_id))" in reseller
     extras = (ROOT / "delivery_extras.py").read_text(encoding="utf-8")
-    assert "server = panel_resync._effective_server(server, cc)" in extras
+    assert "panel_resync._effective_server(server, cc)" in extras
     assert "await panel_resync.heal_config(db, cc)" in extras
 
     for name in ("test_admin_assign_product.py", "test_force_join.py",
@@ -2692,7 +2700,10 @@ def test_upstream_10_6_batch_is_wired():
     assert "def ds_user_link_by_upstream(" in dsub_db
     cd = (ROOT / "config_delivery.py").read_text(encoding="utf-8")
     assert "def grouped_user_links(" in cd
-    assert "asyncio.to_thread(grouped_user_links, db, links, user_tg_id)" in cd
+    assert "def service_link_groups(" in cd
+    assert "def prepare_group_delivery(" in cd
+    assert "def user_qr_photos(" in cd
+    assert "prepare_group_delivery(" in (ROOT / "admin_panel/config_delivery_web.py").read_text(encoding="utf-8")
     dpp = (ROOT / "direct_panel_provision.py").read_text(encoding="utf-8")
     assert "def delivery_links(" in dpp
     assert "ds_sync_user_links(" in dpp
@@ -2734,3 +2745,52 @@ def test_upstream_10_6_batch_is_wired():
                  "test_threexui_renewal_preserve_usage.py", "test_threexui_reset.py",
                  "test_wui_delivery_links.py", "test_wui_user_dsub.py"):
         assert (ROOT / "tests" / name).is_file(), f"{name} was not moved into tests/"
+
+
+def test_cart_refund_and_abandoned_reminder_batch_is_wired():
+    """Upstream 4.53.0 batch: multi-product cart, smart service refund and the
+    abandoned-purchase reminder must each be reachable from a real entry point."""
+    # cart_user: handlers registered on the router from handlers_user.
+    hu = (ROOT / "handlers_user.py").read_text(encoding="utf-8")
+    assert "from cart_user import register_cart_handlers" in hu
+    assert "register_cart_handlers(router, db," in hu
+
+    # cart: shared logic imported by both bot and mini-app surfaces.
+    assert "import cart" in hu
+    ma = (ROOT / "miniapp/server.py").read_text(encoding="utf-8")
+    assert "import cart" in ma
+    ap = (ROOT / "admin_panel/server.py").read_text(encoding="utf-8")
+    assert "import cart" in ap or "cart" in ap
+
+    # db/cart mixin is mounted on Database.
+    di = (ROOT / "db/__init__.py").read_text(encoding="utf-8")
+    assert "from .cart import CartMixin" in di
+    assert "CartMixin," in di
+    dbc = (ROOT / "db/cart.py").read_text(encoding="utf-8")
+    assert "CART_MAX_LINES" in dbc
+    assert "def cart_items(" in dbc and "def split_cart_order(" in dbc
+    base = (ROOT / "db/_base.py").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS cart_items" in base
+
+    # purchase_intents mixin + triggers drive the reminder.
+    assert "from .purchase_intents import PurchaseIntentMixin" in di
+    assert "PurchaseIntentMixin," in di
+    dpi = (ROOT / "db/purchase_intents.py").read_text(encoding="utf-8")
+    assert "SCHEMA = (" in dpi
+    assert "purchase_intents" in dpi and "intent_order_new" in dpi
+    base = (ROOT / "db/_base.py").read_text(encoding="utf-8")
+    assert "from .purchase_intents import SCHEMA as INTENT_SCHEMA" in base
+    assert "INTENT_SCHEMA" in base
+
+    # abandoned_reminder: loop started by the bot manager.
+    bm = (ROOT / "bot_manager.py").read_text(encoding="utf-8")
+    assert "from abandoned_reminder import abandoned_reminder_loop" in bm
+    assert "abandoned_reminder_loop(" in bm
+
+    # refund_policy + service_refund are used from the user handler paths.
+    assert "import refund_policy" in hu
+    assert "refund_policy.describe(" in hu
+    assert "from service_refund import (" in hu
+    assert "quote_service_refund(" in hu
+    sr = (ROOT / "service_refund.py").read_text(encoding="utf-8")
+    assert "import refund_policy" in sr

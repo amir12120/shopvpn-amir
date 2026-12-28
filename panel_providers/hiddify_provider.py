@@ -108,7 +108,7 @@ class HiddifyProvider(BasePanelProvider):
             "current_usage_GB": 0,
             "usage_limit_GB": volume_gb,
             "package_days": duration_days,
-            "comment": "ساخته‌شده توسط ShopVPN (کانفیگ شخصی)",
+            "comment": "ساخته‌شده توسط MY-VPN (کانفیگ شخصی)",
         }
         async with self._session() as session:
             try:

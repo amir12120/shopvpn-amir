@@ -199,7 +199,7 @@ async def send_to_admins(db, token_rows: list, payload: dict, data: dict = None)
         admin_id = row["admin_id"] if isinstance(row, dict) or hasattr(row, "keys") else None
         localized = localized_payload(db, int(admin_id), payload) if admin_id is not None else payload
         bad = await send_to_tokens(
-            db, [token], localized.get("title", "ShopVPN"), localized.get("body", ""), data=data
+            db, [token], localized.get("title", "MY-VPN"), localized.get("body", ""), data=data
         )
         invalid.extend(bad)
     return invalid
@@ -233,7 +233,7 @@ async def send_test(db, token: str, admin_id: int | None = None) -> dict:
             "token": token,
             "data": {
                 "title": localized_payload(db, admin_id, {"title": "🔔 اعلان تست"}).get("title", "🔔 اعلان تست") if admin_id is not None else "🔔 اعلان تست",
-                "body": localized_payload(db, admin_id, {"body": "این یک پیام آزمایشی از پنل مدیریت ShopVPN است."}).get("body", "این یک پیام آزمایشی از پنل مدیریت ShopVPN است.") if admin_id is not None else "این یک پیام آزمایشی از پنل مدیریت ShopVPN است.",
+                "body": localized_payload(db, admin_id, {"body": "این یک پیام آزمایشی از پنل مدیریت MY-VPN است."}).get("body", "این یک پیام آزمایشی از پنل مدیریت MY-VPN است.") if admin_id is not None else "این یک پیام آزمایشی از پنل مدیریت MY-VPN است.",
             },
             "android": {"priority": "high"},
         }

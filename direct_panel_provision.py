@@ -453,7 +453,7 @@ async def _provision_multi_unit(db, product, panel_ids, node_ids, user_id, order
     if not panel_ids and node_ids:
         import dedicated_sub
         if not dedicated_sub.is_enabled(db):
-            raise ProvisionError("برای محصولات تک‌نودی/چندنودی، ابتدا ساب اختصاصی ShopVPN را فعال کنید تا لینک اشتراک ساخته شود.")
+            raise ProvisionError("برای محصولات تک‌نودی/چندنودی، ابتدا ساب اختصاصی MY-VPN را فعال کنید تا لینک اشتراک ساخته شود.")
     pool_id = db.create_quota_pool(int(user_id), volume_gb, expires_at,
         label=f"{product['name']}" + (f" · order #{order_id}" if order_id else ""),
         metadata=_first_use_pool_meta(duration_days) if first_use else None)
@@ -624,7 +624,7 @@ async def provision_ssh_direct(db, product, quantity: int = 1, user_id: int = No
     if create_node_subscription and node_subscription_id is None:
         import dedicated_sub
         if not dedicated_sub.is_enabled(db):
-            raise ProvisionError("برای فروش محصول تک‌نودی باید ساب اختصاصی ShopVPN فعال باشد تا لینک اشتراک به کاربر تحویل شود.")
+            raise ProvisionError("برای فروش محصول تک‌نودی باید ساب اختصاصی MY-VPN فعال باشد تا لینک اشتراک به کاربر تحویل شود.")
     volume_gb = float(product["auto_provision_volume_gb"] or 0)
     duration_days = _whole_or_fraction(product["duration_days"] if product["duration_days"] is not None else 30)
     if volume_gb < 0 or duration_days < 0:
@@ -739,7 +739,7 @@ async def provision_ssh_direct(db, product, quantity: int = 1, user_id: int = No
         if protocol in FILE_PROTOCOLS:
             import dedicated_sub
             if not dedicated_sub.is_enabled(db):
-                raise ProvisionError("برای تحویل لینک اشتراک OpenVPN/WireGuard باید ساب اختصاصی ShopVPN فعال باشد.")
+                raise ProvisionError("برای تحویل لینک اشتراک OpenVPN/WireGuard باید ساب اختصاصی MY-VPN فعال باشد.")
         sub_id = db.create_node_subscription(int(user_id), order_id=order_id, product_id=int(product["id"]),
             quota_pool_id=int(pool_id), display_name=str(product["name"] or "سرویس نودی"),
             volume_gb=volume_gb, duration_days=duration_days, expires_at=expires_at)

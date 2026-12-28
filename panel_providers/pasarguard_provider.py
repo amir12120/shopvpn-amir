@@ -379,7 +379,7 @@ class PasarguardProvider(BasePanelProvider):
             "group_ids": json.loads(group_ids) if isinstance(group_ids, str) else group_ids,
             "data_limit": int(volume_gb * (1024 ** 3)),  # 0 = نامحدود
             "expire": (int(time.time() + duration_days * 86400)) if duration_days and not start_on_first_use else 0,
-            "note": "ساخته‌شده توسط ShopVPN (کانفیگ شخصی)",
+            "note": "ساخته‌شده توسط MY-VPN (کانفیگ شخصی)",
             "data_limit_reset_strategy": "no_reset",
             "status": "on_hold" if start_on_first_use and duration_days else "active",
         }

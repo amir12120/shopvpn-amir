@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""API توکنی مستند ShopVPN - F20.
+"""API توکنی مستند MY-VPN - F20.
 
 اجرا:
     uvicorn api.main:app --host 127.0.0.1 --port 8003 --workers 1
@@ -23,9 +23,9 @@ from i18n import tr, set_language, reset_language, normalize_language
 
 DB_PATH = os.getenv("DB_PATH", PROJECT_DB_PATH)
 app = FastAPI(
-    title="ShopVPN Integration API",
+    title="MY-VPN Integration API",
     version="1.0.0",
-    description="API توکنی read-only برای یکپارچه‌سازی ShopVPN. احراز هویت با هدر Token.",
+    description="API توکنی read-only برای یکپارچه‌سازی MY-VPN. احراز هویت با هدر Token.",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
 )

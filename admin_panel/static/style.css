@@ -3588,3 +3588,6 @@ select[size]:not([size="1"]), select[multiple]{
   height:auto !important; min-height:160px; padding-block:6px !important; overflow-y:auto;
 }
 select[size]:not([size="1"]) option, select[multiple] option{ padding:6px 8px; }
+
+/* MY-VPN: brand logo inside the login badge and sidebar mark */
+.login-logo img, .brand-mark img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }

@@ -6,6 +6,8 @@ import os
 import json
 import logging
 
+import asyncio
+
 import aiohttp
 
 import bulk_sender
@@ -297,23 +299,36 @@ async def fetch_telegram_file(bot_token: str, file_id: str):
         return None
 
 
-async def send_document_bytes(bot_token: str, chat_id: int, data: bytes, filename: str, caption: str = "") -> bool:
+async def send_document_bytes(bot_token: str, chat_id: int, data: bytes, filename: str, caption: str = "",
+                              *, retry_if=None) -> bool:
     """ارسال فایل از روی بایت‌ها (مثلاً فایل .conf/.ovpn سرویس) بدون وابستگی به aiogram."""
     if not bot_token:
         return False
     url = f"https://api.telegram.org/bot{bot_token}/sendDocument"
-    try:
-        form = aiohttp.FormData()
-        form.add_field("chat_id", str(chat_id))
-        if caption:
-            form.add_field("caption", caption)
-        form.add_field("document", data, filename=filename, content_type="application/octet-stream")
-        async with aiohttp.ClientSession() as session:
-            async with session.post(url, data=form, timeout=aiohttp.ClientTimeout(total=30)) as resp:
-                return resp.status == 200
-    except Exception:
-        logger.exception("ارسال فایل تلگرام به %s ناموفق بود", chat_id)
-        return False
+    for attempt in range(1, 4):
+        if attempt > 1 and retry_if is not None and not await retry_if():
+            return False
+        delay = attempt
+        try:
+            form = aiohttp.FormData()
+            form.add_field("chat_id", str(chat_id))
+            if caption:
+                form.add_field("caption", caption)
+            form.add_field("document", data, filename=filename, content_type="application/octet-stream")
+            async with aiohttp.ClientSession() as session:
+                async with session.post(url, data=form, timeout=aiohttp.ClientTimeout(total=30)) as resp:
+                    if resp.status == 200:
+                        return True
+                    if resp.status == 429:
+                        delay = min(int(resp.headers.get("Retry-After") or 3), 30)
+                    elif resp.status < 500:
+                        logger.warning("ارسال فایل تلگرام به %s رد شد (کد %s)", chat_id, resp.status)
+                        return False
+        except Exception:
+            logger.exception("ارسال فایل تلگرام به %s ناموفق بود", chat_id)
+        if attempt < 3:
+            await asyncio.sleep(delay)
+    return False
 
 
 async def send_sticker(bot_token: str, chat_id: int, sticker_file_id: str) -> bool:

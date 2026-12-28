@@ -272,7 +272,7 @@ async def setup_existing_panel(*, host: str, ssh_port: int = 22, username: str =
         except ValueError:
             source_ip = ""
         if not source_ip:
-            raise DoctorDNSSetupError("IP خروجی ShopVPN از دید سرور Doctor DNS تشخیص داده نشد؛ امکان محدودسازی کلید API وجود ندارد.")
+            raise DoctorDNSSetupError("IP خروجی MY-VPN از دید سرور Doctor DNS تشخیص داده نشد؛ امکان محدودسازی کلید API وجود ندارد.")
 
         script = _remote_script(token, token_hash, source_ip, api_key_name)
         import base64
@@ -322,7 +322,7 @@ async def setup_existing_panel(*, host: str, ssh_port: int = 22, username: str =
                 elif resp.status == 404 and isinstance(body, dict) and body.get("error") == "not_found":
                     raise DoctorDNSSetupError("مسیر تنظیم دستگاه‌ها با وجود پچ خودکار روی پنل فعال نشد؛ سرویس smartdns-panel را ری‌استارت کنید (systemctl restart smartdns-panel) و دوباره متصل شوید.")
                 elif resp.status == 400 and isinstance(body, dict) and body.get("error") == "bad_devices":
-                    raise DoctorDNSSetupError("مسیر API وجود دارد اما نسخه/اعتبارسنجی آن با ShopVPN سازگار نیست.")
+                    raise DoctorDNSSetupError("مسیر API وجود دارد اما نسخه/اعتبارسنجی آن با MY-VPN سازگار نیست.")
                 else:
                     raise DoctorDNSSetupError("بررسی مسیر تنظیم تعداد دستگاه‌ها ناموفق بود.")
     except DoctorDNSSetupError:
@@ -330,7 +330,7 @@ async def setup_existing_panel(*, host: str, ssh_port: int = 22, username: str =
         raise
     except Exception as exc:
         await revoke_bootstrap_key()
-        raise DoctorDNSSetupError(f"API از ShopVPN قابل دسترسی نیست ({type(exc).__name__}). پورت 8445، فایروال و گواهی را بررسی کنید.") from exc
+        raise DoctorDNSSetupError(f"API از MY-VPN قابل دسترسی نیست ({type(exc).__name__}). پورت 8445، فایروال و گواهی را بررسی کنید.") from exc
 
     return {"api_url": api_url, "api_password": token, "api_username": "doctordns",
             "api_verified": True, "ssh_source_ip": source_ip}

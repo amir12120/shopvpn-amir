@@ -60,6 +60,9 @@ def _web_brand_settings(db: Database) -> dict:
     uploaded = _get("web_store_logo_data")
     if _LOGO_DATA_RE.match(uploaded):
         logo = "/api/web/brand-logo?v=" + hashlib.sha1(uploaded.encode("ascii")).hexdigest()[:10]
+    if not logo:
+        # لوگوی پیش‌فرض فروشگاه MY-VPN وقتی ادمین لوگوی اختصاصی تنظیم نکرده است.
+        logo = "/assets/brand-logo.png"
     color = _get("web_store_primary_color")
     if color and not color.startswith("#"):
         color = "#" + color
@@ -157,7 +160,7 @@ async def api_web_catalog(tenant: Tenant = Depends(get_tenant)):
     _web_main_only(tenant)
     categories = await asyncio.to_thread(_web_catalog_payload, tenant.db)
     username = await get_bot_username(tenant)
-    store_name = render_stored_setting("store_name", tenant.db.get_setting("store_name", "⚡ SHOP VPN"))
+    store_name = render_stored_setting("store_name", tenant.db.get_setting("store_name", "MY-VPN"))
     brand = await asyncio.to_thread(_web_brand_settings, tenant.db)
     return {
         "store_name": store_name,

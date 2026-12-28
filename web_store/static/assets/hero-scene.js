@@ -537,7 +537,7 @@
     }
 
     function setWord(word) {
-      word = String(word || "").trim() || "ShopVPN";
+      word = String(word || "").trim() || "MY-VPN";
       if (word === wordText || dead) return;
       buildWord(word);
       upload();
@@ -553,7 +553,7 @@
 
     seeds();
     buildShield();
-    buildWord(String(opts.word || "").trim() || "ShopVPN");
+    buildWord(String(opts.word || "").trim() || "MY-VPN");
 
     if (gl) {
       try {

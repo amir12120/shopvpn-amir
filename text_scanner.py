@@ -24,8 +24,16 @@ Database._sync_text_registry در database.py).
 import ast
 import logging
 import os
+import threading
 
 logger = logging.getLogger(__name__)
+
+# Cache per-file scan results keyed by (path -> (mtime_ns, size, entries)).
+# init_db runs on every bot startup and in every test database; re-parsing
+# ~150 files with ast on each call was the slowest part of startup and of the
+# test suite. Files are still re-parsed whenever their mtime/size changes.
+_SCAN_CACHE = {}
+_SCAN_CACHE_LOCK = threading.Lock()
 
 # فقط فایل‌های خودِ پردازش بات (ریشه‌ی پروژه + panel_providers) اسکن می‌شوند؛
 # admin_panel/ و miniapp/ و api/ برنامه‌های وب جدا هستند و «متن ربات» محسوب
@@ -65,6 +73,37 @@ def _extract_from_call(node: ast.Call):
     return key, default
 
 
+def _scan_file(path: str):
+    """(key, default, category) entries of one file; cached until the file changes."""
+    try:
+        st = os.stat(path)
+        sig = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+    with _SCAN_CACHE_LOCK:
+        cached = _SCAN_CACHE.get(path)
+    if cached and cached[0] == sig:
+        return cached[1]
+    try:
+        with open(path, encoding="utf-8") as f:
+            src = f.read()
+        tree = ast.parse(src, filename=path)
+    except (OSError, SyntaxError):
+        logger.warning("اسکن متن‌های ربات: خواندن/پارس %s ناموفق بود.", path)
+        return None
+    category = os.path.splitext(os.path.basename(path))[0]
+    entries = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            result = _extract_from_call(node)
+            if result:
+                key, default = result
+                entries.append((key, default, category))
+    with _SCAN_CACHE_LOCK:
+        _SCAN_CACHE[path] = (sig, entries)
+    return entries
+
+
 def scan_bot_texts(root: str = None) -> list:
     """همه‌ی فراخوانی‌های get_text(key, default) را در فایل‌های بات پیدا می‌کند.
 
@@ -74,18 +113,9 @@ def scan_bot_texts(root: str = None) -> list:
     root = root or os.path.dirname(os.path.abspath(__file__))
     found = {}
     for path in _iter_target_files(root):
-        try:
-            with open(path, encoding="utf-8") as f:
-                src = f.read()
-            tree = ast.parse(src, filename=path)
-        except (OSError, SyntaxError):
-            logger.warning("اسکن متن‌های ربات: خواندن/پارس %s ناموفق بود.", path)
+        entries = _scan_file(path)
+        if not entries:
             continue
-        category = os.path.splitext(os.path.basename(path))[0]
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                result = _extract_from_call(node)
-                if result:
-                    key, default = result
-                    found[key] = {"key": key, "default_text": default, "category": category}
+        for key, default, category in entries:
+            found[key] = {"key": key, "default_text": default, "category": category}
     return list(found.values())

@@ -60,6 +60,7 @@ class NoCacheStaticFiles(StaticFiles):
 from pydantic import BaseModel
 
 from config import DB_PATH, BOT_TOKEN, OWNER_ID, ADMIN_PANEL_SECRET, VAPID_PUBLIC_KEY, resolve_db_path, API_BASE_URL, RESELLER_DBS_DIR
+
 from database import Database, WEB_ADMIN_PERMISSIONS, MENU_BUTTON_META
 import button_registry
 import extra_gateway_registry
@@ -86,6 +87,7 @@ from admin_panel.config_delivery_web import deliver_config_to_user_web
 from admin_panel.webpush import PUSH_ENABLED, send_push
 import fcm_client
 import report_router
+import premium_emoji
 from reseller_auto_provision import provision_auto_config, is_volume_credit_bot, ProvisionError
 from service_refund import quote_service_refund, refund_quote_text, grant_service_refund_credit, refund_result_text
 from service_alerts import send_service_alert_sync
@@ -104,7 +106,7 @@ from panel_providers import (
     parse_xui_inbound_ids,
 )
 from renewal_reminders import STATUS_KEY_LAST_RUN, STATUS_KEY_LAST_DATE_SENT, STATUS_KEY_LAST_VOLUME_SENT
-from backup import create_backup, restore_backup, is_valid_sqlite_db
+from backup import create_backup, restore_backup, is_valid_sqlite_db, telegram_parts
 import account_naming
 import exchange_rate
 import geo_scan
@@ -119,7 +121,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 COOKIE_NAME = "panel_session"
 NOTIFY_POLL_SECONDS = 15
 
-app = FastAPI(title="ShopVPN Admin Panel")
+app = FastAPI(title="MY-VPN Admin Panel")
 
 # Backend i18n: every API request gets a language context from the frontend header.
 # The frontend sends X-Language based on its persisted sv-lang setting.
@@ -365,7 +367,8 @@ def _describe_order(o) -> tuple[str, str]:
         product = db.get_product(o["product_id"])
     except Exception:
         product = None
-    return ("🛒 سفارش جدید", (product["name"] if product else "") or "")
+    fallback = "سبد خرید" if "is_cart" in o.keys() and o["is_cart"] else ""
+    return ("🛒 سفارش جدید", (product["name"] if product else fallback) or "")
 
 
 _STUCK_METHOD_LABELS = {
@@ -2414,7 +2417,7 @@ def api_app_config(admin=Depends(get_current_admin)):
 
     return {
         "app_min_supported_version": 1,
-        "server_name": "ShopVPN Admin",
+        "server_name": "MY-VPN Admin",
         "tenant": admin["tenant"] or "main",
         "tabs": tabs,
         # مقادیر عمومی (غیرمحرمانه) پروژه‌ی فایربیس همین سرور -- از تنظیمات >
@@ -2498,7 +2501,7 @@ async def api_push_test(admin=Depends(get_current_admin)):
     for s in subs:
         result = await send_push(s, {
             "title": "🔔 اعلان تست",
-            "body": "این یک پیام آزمایشی از پنل مدیریت ShopVPN است.",
+            "body": "این یک پیام آزمایشی از پنل مدیریت MY-VPN است.",
             "tag": "test",
         })
         if result == "ok":
@@ -3067,7 +3070,10 @@ async def api_backup_create(admin=Depends(require_permission("backup"))):
 
     sent, failed = 0, 0
     for admin_tg_id in (await asyncio.to_thread(db.list_admins)):
-        ok = await tg_send_document(_bot_token(), admin_tg_id, backup_path, caption)
+        with telegram_parts(backup_path) as parts:
+            ok = True
+            for part, note in parts:
+                ok = ok and await tg_send_document(_bot_token(), admin_tg_id, part, caption + note)
         sent += 1 if ok else 0
         failed += 0 if ok else 1
 
@@ -3316,6 +3322,17 @@ async def _approve_order_core(order_id: int, admin):
     order = (await asyncio.to_thread(db.get_order, order_id))
     if not order or order["status"] != "pending":
         raise HTTPException(400, tr("سفارش یافت نشد یا قبلاً بررسی شده."))
+    if order["is_cart"]:
+        import payment_delivery
+        bot = premium_emoji.new_bot(_bot_token(), db)
+        try:
+            message = await payment_delivery.finalize_paid_order(db, bot, order_id)
+        finally:
+            await bot.session.close()
+        await asyncio.to_thread(db.log_admin_action, admin["id"], "order_approve",
+                                f"سبد خرید #{order_id} | مبلغ: {order['final_price']:,} (پنل وب - {admin['username']})",
+                                "order", order_id)
+        return {"ok": True, "message": message}
     if not (await asyncio.to_thread(db.claim_order, order_id)):
         raise HTTPException(400, tr("سفارش یافت نشد یا قبلاً بررسی شده."))
 
@@ -9128,6 +9145,7 @@ class PanelServerUpdateBody(BaseModel):
     api_password: Optional[str] = None
     xui_inbound_ids: Optional[List[int]] = None
     xui_sub_base_url: Optional[str] = None
+    wui_send_zip: Optional[bool] = None
 
 
 PANEL_ONHOLD_TYPES = {"marzban", "pasarguard", "rebecca", "marzneshin", "3xui", "threexui"}
@@ -9273,7 +9291,7 @@ def api_ssh_install_package(admin=Depends(require_permission("panels")), _fa=Dep
     archive.seek(0)
     db.log_admin_action(admin["id"], "ssh_node_install_package", "Downloaded SSH node installer package", "ssh")
     return StreamingResponse(archive, media_type="application/zip", headers={
-        "Content-Disposition": 'attachment; filename="ShopVPN-SSH-Node.zip"',
+        "Content-Disposition": 'attachment; filename="MY-VPN-SSH-Node.zip"',
         "Cache-Control": "no-store",
     })
 
@@ -9681,7 +9699,7 @@ async def api_doctordns_auto_setup(body: DoctorDNSAutoSetupBody,
         ok, err = await provider.check_connection()
         if not ok:
             db.delete_panel_server(server_id)
-            raise HTTPException(400, "کلید ساخته شد اما تست اتصال ShopVPN ناموفق بود: " + str(err))
+            raise HTTPException(400, "کلید ساخته شد اما تست اتصال MY-VPN ناموفق بود: " + str(err))
     except HTTPException:
         raise
     except Exception as exc:
@@ -9835,6 +9853,15 @@ def api_toggle_panel_server_usage(server_id: int, kind: str, admin=Depends(requi
     return {"ok": True}
 
 
+def _panel_saved_response(server):
+    result = {"ok": True}
+    if server["panel_type"] == "wui":
+        # Echo the persisted state, including edits from a different admin session.
+        saved = _panel_server_or_404(server["id"])
+        result["wui_send_zip"] = bool(int(_row_get(saved, "wui_send_zip", 0) or 0))
+    return result
+
+
 @app.put("/api/panel-servers/{server_id}")
 async def api_update_panel_server(server_id: int, body: PanelServerUpdateBody, admin=Depends(require_permission("panels")), _fa=Depends(require_full_access_tenant)):
     server = db.get_panel_server(server_id)
@@ -9843,12 +9870,17 @@ async def api_update_panel_server(server_id: int, body: PanelServerUpdateBody, a
     fields = {k: v for k, v in body.dict().items() if v is not None}
     if server["panel_type"] in SINGLE_INBOUND_PANEL_TYPES and len(fields.get("xui_inbound_ids") or []) > 1:
         raise HTTPException(400, tr("برای این نوع پنل فقط یک inbound قابل انتخاب است."))
+    if "wui_send_zip" in fields:
+        if server["panel_type"] == "wui":
+            fields["wui_send_zip"] = int(body.wui_send_zip)
+        else:
+            fields.pop("wui_send_zip")
     if "xui_inbound_ids" in fields:
         fields["xui_inbound_ids"] = json.dumps(fields["xui_inbound_ids"])
     if fields:
         db.update_panel_server(server_id, **fields)
     db.log_admin_action(admin["id"], "panel_update", str(server_id), "panel", server_id)
-    return {"ok": True}
+    return _panel_saved_response(server)
 
 
 @app.delete("/api/panel-servers/{server_id}")
@@ -10007,7 +10039,7 @@ async def api_panel_server_advanced_update(server_id: int, body: PanelServerAdva
         raise HTTPException(400, tr("تغییری ارسال نشد."))
     await asyncio.to_thread(lambda: db.update_panel_server(server_id, **fields))
     db.log_admin_action(admin["id"], "panel_advanced_update", f"سرور #{server_id} | " + ", ".join(notes) + " (پنل وب)", "panel", server_id)
-    return {"ok": True}
+    return await asyncio.to_thread(_panel_saved_response, server)
 
 
 @app.put("/api/panel-servers/{server_id}/naming")
@@ -10320,7 +10352,8 @@ async def api_links_ssl_save(body: LinksManagerBody, admin=Depends(require_permi
         if token:
             try:
                 import urllib.request
-                payload = json.dumps({"menu_button": {"type":"web_app", "text":"ShopVPN", "web_app":{"url":_normalize_public_url(body.miniapp_url, "مینی‌اپ")}}}).encode()
+                menu_text = (db.get_setting("store_name", "") or "MY-VPN").strip()[:64] or "MY-VPN"
+                payload = json.dumps({"menu_button": {"type":"web_app", "text":menu_text, "web_app":{"url":_normalize_public_url(body.miniapp_url, "مینی‌اپ")}}}).encode()
                 req = urllib.request.Request(f"https://api.telegram.org/bot{token}/setChatMenuButton",
                     data=payload, headers={"Content-Type":"application/json"}, method="POST")
                 with urllib.request.urlopen(req, timeout=12) as resp:
@@ -10840,7 +10873,7 @@ def api_sub_page_preview(profile: Optional[int] = Query(None), admin=Depends(req
     }
     now = int(time.time())
     brand = (settings.get("dsub_brand") or db.get_setting("brand_name", "") or db.get_setting("shop_name", "")
-             or "ShopVPN").strip()
+             or "MY-VPN").strip()
     info = {"total": 50 * ds.GB, "upload": 2 * ds.GB, "download": 5 * ds.GB, "expire": now + 25 * 86400}
     # شکل واقعی خروجی ds.build_series: {'d': 12 بازه‌ی دوساعته, 'w': 7 روز, 'm': 30 روز} به GB
     series = {
@@ -14062,9 +14095,9 @@ def serve_manifest(request: Request):
     pwa_color = android_colors.get(mode, "#141218") if theme == "android" else "#0B0C14"
 
     manifest = {
-        "name": "پنل مدیریت ShopVPN",
-        "short_name": "ShopVPN",
-        "description": "پنل مدیریت وب ShopVPN",
+        "name": "پنل مدیریت MY-VPN",
+        "short_name": "MY-VPN",
+        "description": "پنل مدیریت وب MY-VPN",
         "start_url": start_url,
         "scope": "/",
         "display": "standalone",

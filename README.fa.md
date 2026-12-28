@@ -1,6 +1,6 @@
-# 🛰️ ShopVPN Amir
+# 🛡️ MY-VPN
 
-فورک شخصی و **مستقل** از [ShopVPN](https://github.com/mehdirafatpanah/Shopvpn) برای فروش و مدیریت سرویس‌های VPN و SSH از طریق تلگرام.
+MY-VPN فروشگاه شخصی VPN و SSH است که روی یک فورک شخصی و **مستقل** از [ShopVPN](https://github.com/mehdirafatpanah/Shopvpn) برای فروش و مدیریت سرویس‌های VPN و SSH از طریق تلگرام راه‌اندازی شده است.
 
 - **مخزن:** <https://github.com/amir12120/shopvpn-amir>
 - **شاخه‌ی اصلی:** `main`
